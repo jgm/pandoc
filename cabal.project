@@ -2,21 +2,18 @@ packages: .
           pandoc-lua-engine
           pandoc-server
           pandoc-cli
+          -- Local checkouts of pandoc-types and the dependencies that
+          -- use it, for experimenting with changes to pandoc-types.
+          deps/pandoc-types
+          deps/citeproc
+          deps/texmath
+          deps/commonmark-hs/commonmark-pandoc
+          deps/pandoc-lua-marshal
+          deps/doctemplates
 constraints: skylighting-format-blaze-html >= 0.1.2.2,
              skylighting-format-context >= 0.1.0.2,
              auto-update >= 0.2.6,
              crypton >= 2.2
-
-source-repository-package
-  type: git
-  location: https://github.com/jgm/texmath.git
-  tag: 3e67f7f686ab2f8056ad52820d0a9bbca2d62f88
-
-source-repository-package
-  type: git
-  location: https://github.com/jgm/commonmark-hs.git
-  tag: c8051b3487e74198066e623b59c4d2f93c02ba75
-  subdir: commonmark
 
 -- GHC 9.14 ships base 4.22 and containers 0.8, which are newer than
 -- the upper bounds of these packages allow.
