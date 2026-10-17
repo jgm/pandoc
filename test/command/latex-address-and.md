@@ -13,7 +13,9 @@ Pandoc
   Meta
     { unMeta =
         fromList
-          [ ( "address"
+          [ ( "title" , MetaInlines [ Str "T" ] )
+          , ( "author" , MetaList [ MetaInlines [ Str "A" ] ] )
+          , ( "address"
             , MetaInlines
                 [ Str "Mathematics"
                 , LineBreak
@@ -22,8 +24,6 @@ Pandoc
                 , Str "Science"
                 ]
             )
-          , ( "author" , MetaList [ MetaInlines [ Str "A" ] ] )
-          , ( "title" , MetaInlines [ Str "T" ] )
           ]
     }
   []

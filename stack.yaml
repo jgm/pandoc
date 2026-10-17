@@ -9,6 +9,7 @@ packages:
 - 'pandoc-lua-engine'
 - 'pandoc-server'
 extra-deps:
+- insert-ordered-containers-0.4
 - hslua-2.5.0
 - hslua-aeson-2.3.2.1
 - hslua-module-doclayout-1.2.1.1
@@ -20,31 +21,34 @@ extra-deps:
 - hslua-objectorientation-2.5.0
 - hslua-packaging-2.4.1
 - hslua-typing-0.2.0
-- pandoc-lua-marshal-0.3.3
 - skylighting-0.15.0.1
 - skylighting-core-0.15.0.1
 - typst-symbols-0.3
 - zip-archive-0.5
 - doclayout-0.6
 - asciidoc-0.1.1.1
-- commonmark-pandoc-0.3.0.2
 - yamlet-1.0.0.1
 - yamlet-aeson-1.0.0.1
-- citeproc-0.14.2
 - typst-0.12.1
 - ipynb-0.3
 - commonmark-extensions-0.2.8
+- git: https://github.com/jgm/citeproc.git
+  commit: 4300a46bee141e83761e63254bd48225d66128fb
+- git: https://github.com/jgm/pandoc-types.git
+  commit: f4cc53e15c28746aa38bf87eda85a56034b190f9
+- git: https://github.com/jgm/doctemplates.git
+  commit: 09736217ba074a282c704940a6f8cd95352ae33a
+- git: https://github.com/jgm/texmath.git
+  commit: 95bb349fc9aafc06db688934e4a94d01cfbc8825
+- git: https://github.com/jgm/commonmark-hs.git
+  commit: 882d02cdbd4f70b4e53041e647c7540b85cb61e2
+  subdirs: [commonmark, commonmark-pandoc]
+- git: https://github.com/pandoc/pandoc-lua-marshal.git
+  commit: 59b4358598f2a5aa2d914d060ad665ca0dca8a96
 # needed because not yet in nixpkgs:
-- pandoc-types-1.23.1.2
-- doctemplates-0.11.1
 - gridtables-0.1.1.1
 - djot-0.1.4.3
 - emojis-0.1.6
-- git: https://github.com/jgm/texmath.git
-  commit: 3e67f7f686ab2f8056ad52820d0a9bbca2d62f88
-- git: https://github.com/jgm/commonmark-hs.git
-  commit: c8051b3487e74198066e623b59c4d2f93c02ba75
-  subdirs: [commonmark]
 
 ghc-options:
    "$locals": -fhide-source-paths -Wno-missing-home-modules

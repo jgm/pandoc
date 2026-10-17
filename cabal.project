@@ -9,14 +9,34 @@ constraints: skylighting-format-blaze-html >= 0.1.2.2,
 
 source-repository-package
   type: git
+  location: https://github.com/jgm/pandoc-types.git
+  tag: f4cc53e15c28746aa38bf87eda85a56034b190f9
+
+source-repository-package
+  type: git
+  location: https://github.com/pandoc/pandoc-lua-marshal.git
+  tag: 59b4358598f2a5aa2d914d060ad665ca0dca8a96
+
+source-repository-package
+  type: git
+  location: https://github.com/jgm/citeproc.git
+  tag: 4300a46bee141e83761e63254bd48225d66128fb
+
+source-repository-package
+  type: git
   location: https://github.com/jgm/texmath.git
-  tag: 3e67f7f686ab2f8056ad52820d0a9bbca2d62f88
+  tag: 95bb349fc9aafc06db688934e4a94d01cfbc8825
 
 source-repository-package
   type: git
   location: https://github.com/jgm/commonmark-hs.git
-  tag: c8051b3487e74198066e623b59c4d2f93c02ba75
-  subdir: commonmark
+  tag: 882d02cdbd4f70b4e53041e647c7540b85cb61e2
+  subdir: commonmark-pandoc
+
+source-repository-package
+  type: git
+  location: https://github.com/jgm/doctemplates.git
+  tag: 09736217ba074a282c704940a6f8cd95352ae33a
 
 -- GHC 9.14 ships base 4.22 and containers 0.8, which are newer than
 -- the upper bounds of these packages allow.
