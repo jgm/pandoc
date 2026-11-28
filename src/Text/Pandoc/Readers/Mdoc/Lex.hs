@@ -159,6 +159,15 @@ lexIgnore = do
   void $ manyTill line (void endLine <|> eof)
   return mempty
 
+-- | A backslash at the end of a line continues it.
+continuation :: PandocMonad m => Lexer m Char
+continuation = try $ char '\\' *> newline
+
+-- | The space between arguments on a control line, which can continue on
+-- the next line.
+skipArgSpace :: PandocMonad m => Lexer m ()
+skipArgSpace = skipMany (void spaceChar <|> void continuation)
+
 lexMacroName :: PandocMonad m => Lexer m T.Text
 lexMacroName = takeWhile1P isMacroChar
   where
@@ -169,8 +178,8 @@ lexMacro :: PandocMonad m => Lexer m MdocToken
 lexMacro = do
   pos <- getPosition
   name <- lexMacroName
-  eof <|> void (lookAhead (spaceChar <|> newline))
-  skipSpaces
+  eof <|> void (lookAhead (spaceChar <|> newline <|> continuation))
+  skipArgSpace
   return $ Macro name pos
 
 lexCallableMacro :: PandocMonad m => Lexer m MdocToken
@@ -179,8 +188,8 @@ lexCallableMacro = do
   q <- optionMaybe quoteChar
   name <- lexMacroName
   when (isJust q) (void quoteChar)
-  eof <|> void (lookAhead (spaceChar <|> newline))
-  skipSpaces
+  eof <|> void (lookAhead (spaceChar <|> newline <|> continuation))
+  skipArgSpace
   guard $ isCallableMacro name
   return $ Macro name pos
 
@@ -193,15 +202,15 @@ lexDelim = do
       <|> Delim Close <$> oneOfStrings [".", ",", ":", ";", ")", "]", "?", "!"]
       <|> Delim Middle <$> textStr "|"
   when (isJust q) (void quoteChar)
-  eof <|> void (lookAhead (spaceChar <|> newline))
-  skipSpaces
+  eof <|> void (lookAhead (spaceChar <|> newline <|> continuation))
+  skipArgSpace
   return $ t pos
 
 lexLit :: PandocMonad m => Lexer m MdocToken
 lexLit = do
   pos <- getPosition
   t <- argText <|> quotedArg
-  skipSpaces
+  skipArgSpace
   return $ Lit t pos
 
 lexTextLine :: PandocMonad m => Lexer m MdocTokens
