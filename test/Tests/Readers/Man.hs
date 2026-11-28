@@ -263,5 +263,37 @@ tests = [
             [TableBody nullAttr 0 [] $ map toRow
               [[plain (str "zork")], [plain (str "zork")]]]
             (TableFoot nullAttr [])
+    , "horizontal span" =:
+      ".TS\nl s\nl r.\nTitle\na\tb\n.TE"
+      =?> table
+            emptyCaption
+            [(AlignLeft, ColWidthDefault), (AlignRight, ColWidthDefault)]
+            (TableHead nullAttr [])
+            [TableBody nullAttr 0 []
+              [ Row nullAttr [cell AlignDefault 1 2 (plain (str "Title"))]
+              , toRow [plain (str "a"), plain (str "b")] ]]
+            (TableFoot nullAttr [])
+    , "vertical span" =:
+      ".TS\nl l\n^ l.\na\tb\n\tc\n.TE"
+      =?> table
+            emptyCaption
+            (replicate 2 (AlignLeft, ColWidthDefault))
+            (TableHead nullAttr [])
+            [TableBody nullAttr 0 []
+              [ Row nullAttr [ cell AlignDefault 2 1 (plain (str "a"))
+                             , simpleCell (plain (str "b")) ]
+              , toRow [plain (str "c")] ]]
+            (TableFoot nullAttr [])
+    , "horizontal rules in body" =:
+      ".TS\nl l.\na\tb\nc\td\n_\ne\tf\n=\n.TE"
+      =?> table
+            emptyCaption
+            (replicate 2 (AlignLeft, ColWidthDefault))
+            (TableHead nullAttr [])
+            [TableBody nullAttr 0 [] $ map toRow
+              [ [plain (str "a"), plain (str "b")]
+              , [plain (str "c"), plain (str "d")]
+              , [plain (str "e"), plain (str "f")] ]]
+            (TableFoot nullAttr [])
     ]
   ]

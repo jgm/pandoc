@@ -19,8 +19,8 @@ import Data.Default (Default)
 import Control.Monad (mzero, guard, void)
 import Control.Monad.Trans (lift)
 import Control.Monad.Except (throwError)
-import Data.Maybe (catMaybes, isJust)
-import Data.List (intersperse)
+import Data.Maybe (catMaybes)
+import Data.List (intersperse, mapAccumL)
 import qualified Data.Text as T
 import Text.Pandoc.Builder as B
 import Text.Pandoc.Class.PandocMonad (PandocMonad(..), report)
@@ -114,25 +114,33 @@ parseTable = do
       isTbl _     = False
   Tbl _opts rows _pos <- msatisfy isTbl
   case rows of
-    ((as,_):_) -> do
-      let as' = map (columnTypeToAlignment . columnType) as
-      guard $ all isJust as'
-      let alignments = catMaybes as'
-      let (headerRow', bodyRows') =
+    (_:_) -> do
+      let numcols = maximum $ map (length . fst) rows
+      -- the alignment of a column is determined by the first format
+      -- row that gives it one (so, e.g., spans are skipped):
+      let colAlignment i =
+            case [al | (fs, _) <- rows
+                     , f <- take 1 (drop i fs)
+                     , Just al <- [columnTypeToAlignment (columnType f)]] of
+              (al:_) -> al
+              []     -> AlignDefault
+      let alignments = map colAlignment [0 .. numcols - 1]
+      let (headerRows', bodyRows') =
             case rows of
               (h:x:bs)
-               | isHrule x -> (h, bs)
-              _ -> (([],[]), rows)
-      headerRow <- mapM parseTableCell $ snd headerRow'
-      bodyRows <- mapM (mapM parseTableCell . snd) bodyRows'
+               | isHrule x -> ([h], filter (not . isHrule) bs)
+              _ -> ([], filter (not . isHrule) rows)
+      let parseRow (fs, cells) = rowEntries fs <$> mapM parseTableCell cells
+      headerRows <- mapM parseRow headerRows'
+      bodyRows <- mapM parseRow bodyRows'
       isPlainTable <- tableCellsPlain <$> getState
       let widths = if isPlainTable
                       then repeat ColWidthDefault
-                      else repeat $ ColWidth (1.0 / fromIntegral (length alignments))
+                      else repeat $ ColWidth (1.0 / fromIntegral numcols)
       return $ compactifyTable
              $ B.table B.emptyCaption (zip alignments widths)
-                  (TableHead nullAttr $ toHeaderRow headerRow)
-                  [TableBody nullAttr 0 [] $ map toRow bodyRows]
+                  (TableHead nullAttr $ toRows headerRows)
+                  [TableBody nullAttr 0 [] $ toRows bodyRows]
                   (TableFoot nullAttr [])
     [] -> do -- empty table
       return $ B.table B.emptyCaption [] (TableHead nullAttr []) [] (TableFoot nullAttr [])
@@ -162,7 +170,8 @@ parseTable = do
       Right x -> return x
 
   isHrule :: TableRow -> Bool
-  isHrule ([cellfmt], _) = columnType cellfmt `elem` ['_','-','=']
+  isHrule (fs@(_:_), _)
+    | all ((`elem` ['_','-','=']) . columnType) fs = True
   isHrule (_, [RoffTokens ss]) =
     case Foldable.toList ss of
       [TextLine [RoffStr (T.unpack -> [c])]] -> c `elem` ['_','-','=']
@@ -179,8 +188,44 @@ parseTable = do
       'r' -> Just AlignRight
       _   -> Nothing
 
-  toRow = Row nullAttr . map simpleCell
-  toHeaderRow l = [toRow l | not (null l)]
+  -- Match up the data cells in a row with the column formats,
+  -- handling horizontal (@s@) and vertical (@^@) spans.
+  rowEntries :: [CellFormat] -> [Blocks] -> [TblEntry]
+  rowEntries = go []
+    where
+      go acc [] xs = reverse acc ++ map (TblCell 1) xs
+      go acc (f:fs) xs =
+        case columnType f of
+          c | toLower c == 's' ->
+              case acc of
+                (TblCell n b : acc') -> go (TblCell (n + 1) b : acc') fs xs
+                (TblVSpan n : acc')  -> go (TblVSpan (n + 1) : acc') fs xs
+                []                   -> go [TblCell 1 mempty] fs xs
+          '^' -> go (TblVSpan 1 : acc) fs (drop 1 xs)
+          _   -> case xs of
+                   (x:xs') -> go (TblCell 1 x : acc) fs xs'
+                   []      -> go (TblCell 1 mempty : acc) fs []
+
+  -- Convert rows of entries to pandoc rows, computing row spans.
+  toRows :: [[TblEntry]] -> [Row]
+  toRows rs = zipWith mkRow [1..] withCols
+    where
+      withCols = map (snd . mapAccumL (\c e -> (c + entryWidth e, (c, e))) 0) rs
+      entryWidth (TblCell n _) = n
+      entryWidth (TblVSpan n)  = n
+      isVSpanAt c = any (\(c', e) -> c' == c && isVSpan e)
+      isVSpan TblVSpan{} = True
+      isVSpan _          = False
+      mkRow i row = Row nullAttr
+        [ B.cell AlignDefault
+            (RowSpan (1 + length (takeWhile (isVSpanAt c) (drop i withCols))))
+            (ColSpan n) b
+        | (c, TblCell n b) <- row ]
+
+-- | An entry in a table row: either a cell with a column span,
+-- or a continuation of the cell above (with a column span).
+data TblEntry = TblCell Int Blocks
+              | TblVSpan Int
 
 parseNewParagraph :: PandocMonad m => ManParser m Blocks
 parseNewParagraph = do
