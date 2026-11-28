@@ -63,6 +63,7 @@ defaultFontSpec = FontSpec False False False
 data LinePart = RoffStr T.Text
               | Font FontSpec
               | MacroArg Int
+              | AllMacroArgs Bool -- ^ @\\$*@ (False) or @\\$\@@ (True)
               deriving Show
 
 instance RoffLikeLexer RoffTokens where
@@ -408,15 +409,24 @@ resolveMacro macroName args pos = do
   case M.lookup macroName macros of
     Nothing -> return $ singleTok $ ControlLine macroName args pos
     Just ts -> do
-      let fillLP (MacroArg i)    zs =
+      let quoted arg = RoffStr "\"" : arg <> [RoffStr "\""]
+          fillLP (MacroArg 0) zs = RoffStr macroName : zs
+          fillLP (MacroArg i) zs =
             case drop (i - 1) args of
               []     -> zs
               (ys:_) -> ys <> zs
+          fillLP (AllMacroArgs q) zs =
+            intercalate [RoffStr " "] (map (if q then quoted else id) args)
+              <> zs
           fillLP z zs = z : zs
+      -- in a control line, an argument consisting of just \$* or \$@
+      -- expands to all of the arguments:
+      let fillArg [AllMacroArgs _] = args
+          fillArg arg = [foldr fillLP [] arg]
       let fillMacroArg (TextLine lineparts) =
             TextLine (foldr fillLP [] lineparts)
           fillMacroArg (ControlLine n margs p) =
-            ControlLine n (map (foldr fillLP []) margs) p
+            ControlLine n (concatMap fillArg margs) p
           fillMacroArg x = x
       return $ RoffTokens . fmap fillMacroArg . unRoffTokens $ ts
 
@@ -524,12 +534,13 @@ macroArg = try $ do
   pos <- getPosition
   backslash
   char '$'
-  x <- escapeArg <|> countChar 1 digit
-  case safeRead x of
-    Just i  -> return [MacroArg i]
-    Nothing -> do
-      report $ SkippedContent ("illegal macro argument " <> x) pos
-      return []
+  ([AllMacroArgs False] <$ char '*') <|> ([AllMacroArgs True] <$ char '@') <|> do
+    x <- escapeArg <|> countChar 1 digit
+    case safeRead x of
+      Just i  -> return [MacroArg i]
+      Nothing -> do
+        report $ SkippedContent ("illegal macro argument " <> x) pos
+        return []
 
 regularText :: PandocMonad m => RoffLexer m [LinePart]
 regularText = do

@@ -66,6 +66,18 @@ tests = [
     , "macro argument in control line" =:
       ".de XX\n.B \\\\$1\n..\n.XX hello"
       =?> para (strong (str "hello"))
+    , "macro argument \\$*" =:
+      ".de XX\nsay \\\\$*\n..\n.XX a b"
+      =?> para (text "say a b")
+    , "macro argument \\$@" =:
+      ".de XX\nsay \\\\$@\n..\n.XX a b"
+      =?> para (text "say \"a\" \"b\"")
+    , "macro argument \\$@ in control line" =:
+      ".de XX\n.BI \\\\$@\n..\n.XX a b"
+      =?> para (strong (str "a") <> emph (str "b"))
+    , "macro argument \\$0" =:
+      ".de XX\nin \\\\$0\n..\n.XX"
+      =?> para (text "in XX")
     ],
   testGroup "Escapes" [
       "fonts" =:
