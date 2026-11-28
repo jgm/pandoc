@@ -78,6 +78,15 @@ tests = [
     , "macro argument \\$0" =:
       ".de XX\nin \\\\$0\n..\n.XX"
       =?> para (text "in XX")
+    , ".if doesn't affect .el" =:
+      ".ie t no\n.if n yes\n.el yes"
+      =?> para (text "yes yes")
+    , "nested .if doesn't affect .el" =:
+      ".ie n \\{\\\n.if t foo\nyes\n.\\}\n.el no"
+      =?> para (str "yes")
+    , "nested .ie/.el" =:
+      ".ie n \\{\\\n.ie t no\n.el yes\n.\\}\n.el no"
+      =?> para (str "yes")
     ],
   testGroup "Escapes" [
       "fonts" =:

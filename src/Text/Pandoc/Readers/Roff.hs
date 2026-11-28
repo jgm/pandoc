@@ -30,7 +30,7 @@ module Text.Pandoc.Readers.Roff
 where
 
 import Safe (lastDef)
-import Control.Monad (void, guard)
+import Control.Monad (void, guard, when)
 import Control.Monad.Except (throwError)
 import Control.Monad.Trans (lift)
 import Text.Pandoc.Class.PandocMonad
@@ -155,7 +155,7 @@ data RoffState = RoffState { customMacros     :: M.Map T.Text RoffTokens
                            , currentFont      :: FontSpec
                            , tableTabChar     :: Char
                            , roffMode         :: RoffMode
-                           , lastExpression   :: Maybe Bool
+                           , lastIeCondition  :: Maybe Bool -- ^ for .el
                            , afterConditional :: Bool
                            } deriving Show
 
@@ -172,7 +172,7 @@ instance Default RoffState where
                   , currentFont = defaultFontSpec
                   , tableTabChar = '\t'
                   , roffMode = NormalMode
-                  , lastExpression = Nothing
+                  , lastIeCondition = Nothing
                   , afterConditional = False
                   }
 
@@ -343,12 +343,17 @@ tableColFormat = do
 -- We don't fully handle the conditional.  But we do
 -- include everything under '.ie n', which occurs commonly
 -- in man pages.
+--
+-- An '.el' takes the opposite of the condition of the most
+-- recent '.ie' (not '.if' or '.while').  The '.ie' records its
+-- condition only after its body has been lexed, so that an
+-- '.ie'/'.el' pair inside the body is handled first.
 lexConditional :: PandocMonad m => T.Text -> RoffLexer m RoffTokens
 lexConditional mname = do
   pos <- getPosition
   skipMany spacetab
   mbtest <- if mname == "el"
-               then fmap not . lastExpression <$> getState
+               then fmap not . lastIeCondition <$> getState
                else expression
   skipMany spacetab
   st <- getState -- save state, so we can reset it
@@ -359,7 +364,7 @@ lexConditional mname = do
               t <- manToken
               updateState $ \s -> s{ afterConditional = False }
               return t
-  case mbtest of
+  result <- case mbtest of
     Nothing    -> do
       setState st  -- reset state, so we don't record macros in skipped section
       report $ SkippedContent (T.cons '.' mname) pos
@@ -368,21 +373,20 @@ lexConditional mname = do
     Just False -> do
       setState st
       return mempty
+  when (mname == "ie") $
+    updateState $ \s -> s{ lastIeCondition = mbtest }
+  return result
 
 expression :: PandocMonad m => RoffLexer m (Maybe Bool)
 expression = do
   raw <- charsInBalanced '(' ')' (T.singleton <$> (satisfy (/= '\n')))
       <|> takeWhile1P (\c -> c /= ' ' && c /= '\t' && c /= '\n' && c /= '\r')
-  returnValue $
+  return $
     case raw of
       "1"  -> Just True
       "n"  -> Just True  -- nroff mode
       "t"  -> Just False -- troff mode
       _    -> Nothing
-  where
-    returnValue v = do
-      updateState $ \st -> st{ lastExpression = v }
-      return v
 
 lexGroup :: PandocMonad m => RoffLexer m RoffTokens
 lexGroup = do
