@@ -157,6 +157,7 @@ data RoffState = RoffState { customMacros     :: M.Map T.Text RoffTokens
                            , roffMode         :: RoffMode
                            , lastIeCondition  :: Maybe Bool -- ^ for .el
                            , afterConditional :: Bool
+                           , includeStack     :: [T.Text]
                            } deriving Show
 
 instance Default RoffState where
@@ -174,6 +175,7 @@ instance Default RoffState where
                   , roffMode = NormalMode
                   , lastIeCondition = Nothing
                   , afterConditional = False
+                  , includeStack = []
                   }
 
 type RoffLexer m = ParsecT Sources RoffState m
@@ -224,7 +226,7 @@ lexMacro = do
          "ds"   -> lexStringDef args
          "ds1"  -> lexStringDef args
          "sp"   -> return $ singleTok EmptyLine
-         "so"   -> lexIncludeFile args
+         "so"   -> lexIncludeFile args pos
          _      -> resolveMacro macroName args pos
 
 lexTable :: PandocMonad m => SourcePos -> RoffLexer m RoffTokens
@@ -396,18 +398,31 @@ lexGroup = do
     groupstart = try $ string "\\{" <* optional (try (string "\\\n"))
     groupend   = try $ string "\\}"
 
-lexIncludeFile :: PandocMonad m => [Arg] -> RoffLexer m RoffTokens
-lexIncludeFile args = do
-  pos <- getPosition
+lexIncludeFile :: PandocMonad m
+               => [Arg] -> SourcePos -> RoffLexer m RoffTokens
+lexIncludeFile args pos =
   case args of
     (f:_) -> do
       let fp = linePartsToText f
-      dirs <- getResourcePath
-      result <- readFileFromDirs dirs $ T.unpack fp
-      case result of
-        Nothing  -> report $ CouldNotLoadIncludeFile fp pos
-        Just s   -> addToInput s
-      return mempty
+      stack <- includeStack <$> getState
+      if fp `elem` stack
+         then do
+           report $ CircularReference fp pos
+           return mempty
+         else do
+           dirs <- getResourcePath
+           result <- readFileFromDirs dirs $ T.unpack fp
+           case result of
+             Nothing  -> do
+               report $ CouldNotLoadIncludeFile fp pos
+               return mempty
+             Just s   -> do
+               st <- getState
+               (ts, st') <- lift $
+                 lexRoffWithState st{ includeStack = fp : stack }
+                   (initialPos (T.unpack fp)) s
+               setState st'{ includeStack = stack }
+               return ts
     []    -> return mempty
 
 resolveMacro :: PandocMonad m
@@ -586,9 +601,17 @@ lexRoff = lexRoffWith def
 -- the given state.
 lexRoffWith :: PandocMonad m
             => RoffState -> SourcePos -> T.Text -> m RoffTokens
-lexRoffWith st pos txt = do
+lexRoffWith st pos txt = fst <$> lexRoffWithState st pos txt
+
+-- | Like 'lexRoffWith', but also return the final state.
+lexRoffWithState :: PandocMonad m
+                 => RoffState -> SourcePos -> T.Text
+                 -> m (RoffTokens, RoffState)
+lexRoffWithState st pos txt = do
   eithertokens <- readWithM (do setPosition pos
-                                mconcat <$> many manToken) st txt
+                                ts <- mconcat <$> many manToken
+                                st' <- getState
+                                return (ts, st')) st txt
   case eithertokens of
     Left e       -> throwError e
-    Right tokenz -> return tokenz
+    Right result -> return result

@@ -1,0 +1,4 @@
+.ds Zz zork
+.de Yy
+.B \\$1
+..
