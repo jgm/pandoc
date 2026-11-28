@@ -141,7 +141,23 @@ quoteChar :: PandocMonad m => Lexer m T.Text
 quoteChar = T.singleton <$> char '"'
 
 mdocToken :: PandocMonad m => Lexer m MdocTokens
-mdocToken = lexComment <|> lexControlLine <|> lexTextLine
+mdocToken = lexComment <|> lexIgnore <|> lexControlLine <|> lexTextLine
+
+-- | .ig skips the input up to a line .. (or .xx, for .ig xx).
+lexIgnore :: PandocMonad m => Lexer m MdocTokens
+lexIgnore = do
+  try $ string ".ig" *> notFollowedBy (satisfy isAlphaNum)
+  rest <- manyChar (noneOf "\n")
+  eofline
+  let end = case T.takeWhile isAlphaNum (T.stripStart rest) of
+              "" -> "."
+              t -> t
+      endLine = try $ char '.' *> textStr end *>
+                  notFollowedBy (satisfy isAlphaNum) *> skipMany (noneOf "\n")
+                  *> eofline
+      line = skipMany (noneOf "\n") *> eofline
+  void $ manyTill line (void endLine <|> eof)
+  return mempty
 
 lexMacroName :: PandocMonad m => Lexer m T.Text
 lexMacroName = takeWhile1P isMacroChar
