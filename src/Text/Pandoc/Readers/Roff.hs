@@ -221,10 +221,10 @@ lexMacro = do
        case macroName of
          ""     -> return mempty
          "TS"   -> lexTable pos
-         "de"   -> lexMacroDef args
-         "de1"  -> lexMacroDef args
-         "ds"   -> lexStringDef args
-         "ds1"  -> lexStringDef args
+         "de"   -> lexMacroDef macroName args pos
+         "de1"  -> lexMacroDef macroName args pos
+         "ds"   -> lexStringDef macroName args pos
+         "ds1"  -> lexStringDef macroName args pos
          "sp"   -> return $ singleTok EmptyLine
          "so"   -> lexIncludeFile args pos
          _      -> resolveMacro macroName args pos
@@ -453,10 +453,11 @@ resolveMacro macroName args pos = do
           fillMacroArg x = x
       return $ RoffTokens . fmap fillMacroArg . unRoffTokens $ ts
 
-lexStringDef :: PandocMonad m => [Arg] -> RoffLexer m RoffTokens
-lexStringDef args = do -- string definition
+lexStringDef :: PandocMonad m
+             => T.Text -> [Arg] -> SourcePos -> RoffLexer m RoffTokens
+lexStringDef mname args pos = do -- string definition
    case args of
-     []     -> Prelude.fail "No argument to .ds"
+     []     -> report $ SkippedContent ("." <> mname) pos
      (x:ys) -> do
        let ts = singleTok $ TextLine (intercalate [RoffStr " " ] ys)
        let stringName = linePartsToText x
@@ -464,25 +465,28 @@ lexStringDef args = do -- string definition
          st{ customMacros = M.insert stringName ts (customMacros st) }
    return mempty
 
-lexMacroDef :: PandocMonad m => [Arg] -> RoffLexer m RoffTokens
-lexMacroDef args = do -- macro definition
-   updateState $ \st -> st{ roffMode = CopyMode }
-   (macroName, stopMacro) <-
-     case args of
-       (x : y : _) -> return (linePartsToText x, linePartsToText y)
-                      -- optional second arg
-       (x:_)       -> return (linePartsToText x, ".")
-       []          -> Prelude.fail "No argument to .de"
-   let stop = try $ do
-         char '.' <|> char '\''
-         skipMany spacetab
-         textStr stopMacro
-         _ <- lexArgs
-         return ()
-   ts <- mconcat <$> manyTill manToken stop
-   updateState $ \st ->
-     st{ customMacros = M.insert macroName ts (customMacros st)
-       , roffMode = NormalMode }
+lexMacroDef :: PandocMonad m
+            => T.Text -> [Arg] -> SourcePos -> RoffLexer m RoffTokens
+lexMacroDef mname args pos = do -- macro definition
+   case args of
+     []     -> report $ SkippedContent ("." <> mname) pos
+     (x:ys) -> do
+       let macroName = linePartsToText x
+       let stopMacro = case ys of
+                         (y:_) -> linePartsToText y -- optional second arg
+                         []    -> "."
+       let stop = try $ do
+             char '.' <|> char '\''
+             skipMany spacetab
+             textStr stopMacro
+             _ <- lexArgs
+             return ()
+       updateState $ \st -> st{ roffMode = CopyMode }
+       -- an unterminated definition extends to the end of input:
+       ts <- mconcat <$> manyTill manToken (stop <|> eof)
+       updateState $ \st ->
+         st{ customMacros = M.insert macroName ts (customMacros st)
+           , roffMode = NormalMode }
    return mempty
 
 lexArgs :: PandocMonad m => RoffLexer m [Arg]

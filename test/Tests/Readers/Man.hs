@@ -78,6 +78,15 @@ tests = [
     , "macro argument \\$0" =:
       ".de XX\nin \\\\$0\n..\n.XX"
       =?> para (text "in XX")
+    , ".ds without arguments" =:
+      ".ds\nhello"
+      =?> para (str "hello")
+    , ".de without arguments" =:
+      ".de\nhello"
+      =?> para (str "hello")
+    , "unterminated .de" =:
+      "hello\n.de XX\nfoo"
+      =?> para (str "hello")
     , ".if doesn't affect .el" =:
       ".ie t no\n.if n yes\n.el yes"
       =?> para (text "yes yes")
