@@ -756,6 +756,24 @@ parsePq = lineEnclosure "Pq" $ \x -> "(" <> x <> ")"
 parsePo :: PandocMonad m => MdocParser m Inlines
 parsePo = multilineEnclosure "Po" "Pc" $ \x -> "(" <> x <> ")"
 
+-- Xo/Xc can group inlines over several lines anywhere, not only in the
+-- head of an .It.  Like multilineEnclosure, but a missing Xc is tolerated.
+parseXo :: PandocMonad m => MdocParser m Inlines
+parseXo = do
+  macro "Xo"
+  amNested <- inLineEnclosure <$> getState
+  modifyState $ \s -> s{inLineEnclosure = False}
+  openDelim <- mconcat <$> many (parseDelim Open)
+  optional eol
+  contents <- option mempty parseInlines
+  closed <- option False (True <$ macro "Xc")
+  closeDelim <-
+    if amNested || not closed
+       then mempty
+       else mconcat <$> many (parseDelim Close) <* optional eol
+  modifyState $ \s -> s{inLineEnclosure = amNested}
+  return $ openDelim <> contents <> closeDelim
+
 parseBq :: PandocMonad m => MdocParser m Inlines
 parseBq = lineEnclosure "Bq" $ \x -> "[" <> x <> "]"
 
@@ -1120,6 +1138,7 @@ otherInlineMacros =
       parseDo,
       parseQo,
       parsePo,
+      parseXo,
       parseBo,
       parseBro,
       parseAo,
