@@ -415,6 +415,8 @@ resolveMacro macroName args pos = do
           fillLP z zs = z : zs
       let fillMacroArg (TextLine lineparts) =
             TextLine (foldr fillLP [] lineparts)
+          fillMacroArg (ControlLine n margs p) =
+            ControlLine n (map (foldr fillLP []) margs) p
           fillMacroArg x = x
       return $ RoffTokens . fmap fillMacroArg . unRoffTokens $ ts
 

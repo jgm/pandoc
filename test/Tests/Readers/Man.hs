@@ -63,6 +63,9 @@ tests = [
     , "link" =:
       ".BR aa (1)"
       =?> para (strong (str "aa") <> str "(1)")
+    , "macro argument in control line" =:
+      ".de XX\n.B \\\\$1\n..\n.XX hello"
+      =?> para (strong (str "hello"))
     ],
   testGroup "Escapes" [
       "fonts" =:
