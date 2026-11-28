@@ -155,5 +155,14 @@ tests = [
             (TableHead nullAttr [])
             [TableBody nullAttr 0 [] $ map toRow [[plain $ text "a b c d"], [plain $ str "f"]]]
             (TableFoot nullAttr [])
+    , "escapes in simple cell" =:
+      ".TS\nl l.\na\\fBb\\fR\t\\(lq\n.TE"
+      =?> table
+            emptyCaption
+            (replicate 2 (AlignLeft, ColWidthDefault))
+            (TableHead nullAttr [])
+            [TableBody nullAttr 0 [] $ map toRow
+              [[plain (str "a" <> strong (str "b")), plain (str "\8220")]]]
+            (TableFoot nullAttr [])
     ]
   ]

@@ -268,8 +268,8 @@ tableCell = do
     manyTill anyChar (try (string "T}"))
   simpleCell = do
     tabChar <- tableTabChar <$> getState
-    many1 $ (char '\\' >> anyChar)
-       <|> (notFollowedBy (char tabChar <|> newline) >> anyChar)
+    concat <$> many1 ((\c -> ['\\', c]) <$> (char '\\' *> anyChar)
+       <|> (:[]) <$> (notFollowedBy (char tabChar <|> newline) >> anyChar))
 
 tableRow :: PandocMonad m => RoffLexer m [RoffTokens]
 tableRow = do
