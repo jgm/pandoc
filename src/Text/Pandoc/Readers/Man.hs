@@ -402,6 +402,7 @@ parseCodeBlock = try $ do
     tok <- mtoken
     case tok of
       ControlLine "PP" _ _ -> return $ Just "" -- .PP sometimes used for blank line
+      ControlLine "br" _ _ -> return Nothing -- no-op in no-fill mode
       ControlLine mname args pos ->
         (Just . query getText <$> handleInlineMacro mname args pos) <|>
           do report $ SkippedContent ("." <> mname) pos

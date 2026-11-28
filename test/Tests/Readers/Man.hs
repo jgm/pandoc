@@ -157,6 +157,9 @@ tests = [
       "cb1"=:
       ".nf\naa\n\tbb\n.fi"
       =?> codeBlock "aa\n\tbb"
+    , ".br in code block" =:
+      ".nf\naa\n.br\nbb\n.fi"
+      =?> codeBlock "aa\nbb"
     ],
   testGroup "Tables" [
       "t1" =:
