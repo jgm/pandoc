@@ -43,7 +43,7 @@ extra-deps:
 - git: https://github.com/jgm/texmath.git
   commit: dd46bfa8b80d06f0d1b434aac389b15681946512
 - git: https://github.com/jgm/commonmark-hs.git
-  commit: 36c8663d1536f7b096ddc6660678f1147d37f219
+  commit: c8051b3487e74198066e623b59c4d2f93c02ba75
   subdirs: [commonmark]
 
 ghc-options:
