@@ -32,6 +32,7 @@ where
 import Safe (lastDef)
 import Control.Monad (void, guard)
 import Control.Monad.Except (throwError)
+import Control.Monad.Trans (lift)
 import Text.Pandoc.Class.PandocMonad
        (getResourcePath, readFileFromDirs, PandocMonad(..), report)
 import Data.Char (isLetter, isLower, toLower, toUpper, isAlphaNum)
@@ -261,7 +262,10 @@ lexTableRows = do
 tableCell :: PandocMonad m => RoffLexer m RoffTokens
 tableCell = do
   pos <- getPosition
-  (enclosedCell <|> simpleCell) >>= lexRoff pos . T.pack
+  -- lex the cell using the current state, so that strings and
+  -- macros defined earlier are available:
+  st <- getState
+  (enclosedCell <|> simpleCell) >>= lift . lexRoffWith st pos . T.pack
   where
   enclosedCell = do
     try (string "T{")
@@ -572,9 +576,15 @@ linePartsToText = mconcat . map go
 
 -- | Tokenize a string as a sequence of roff tokens.
 lexRoff :: PandocMonad m => SourcePos -> T.Text -> m RoffTokens
-lexRoff pos txt = do
+lexRoff = lexRoffWith def
+
+-- | Tokenize a string as a sequence of roff tokens, starting with
+-- the given state.
+lexRoffWith :: PandocMonad m
+            => RoffState -> SourcePos -> T.Text -> m RoffTokens
+lexRoffWith st pos txt = do
   eithertokens <- readWithM (do setPosition pos
-                                mconcat <$> many manToken) def txt
+                                mconcat <$> many manToken) st txt
   case eithertokens of
     Left e       -> throwError e
     Right tokenz -> return tokenz

@@ -164,5 +164,14 @@ tests = [
             [TableBody nullAttr 0 [] $ map toRow
               [[plain (str "a" <> strong (str "b")), plain (str "\8220")]]]
             (TableFoot nullAttr [])
+    , "user-defined string in cell" =:
+      ".ds Q zork\n.TS\nl.\n\\*Q\nT{\n\\*Q\nT}\n.TE"
+      =?> table
+            emptyCaption
+            [(AlignLeft, ColWidthDefault)]
+            (TableHead nullAttr [])
+            [TableBody nullAttr 0 [] $ map toRow
+              [[plain (str "zork")], [plain (str "zork")]]]
+            (TableFoot nullAttr [])
     ]
   ]
