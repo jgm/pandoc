@@ -108,6 +108,10 @@ tests = [
       "\\f[R]hi \\f[I]there \\f[BI]bold\\f[R] ok"
       =?> para (text "hi " <> emph (text "there " <> strong (text "bold")) <>
                                    text " ok")
+    , "numeric fonts" =:
+      "\\f2it\\f1 \\f3bold\\fP \\f4both\\f1"
+      =?> para (emph (str "it") <> space <> strong (str "bold") <> space <>
+                emph (strong (str "both")))
     , "skip" =:
       "a\\%\\\n\\:b\\0"
       =?>para (str "ab\8199")

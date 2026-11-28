@@ -108,7 +108,8 @@ instance RoffLikeLexer RoffTokens where
     font <- escapeArg <|> countChar 1 alphaNum
     font' <- if T.null font || font == "P"
                 then prevFont <$> getState
-                else return $ foldr processFontLetter defaultFontSpec $ T.unpack font
+                else return $ foldr processFontLetter defaultFontSpec $
+                       T.unpack $ fromNumericFont font
     updateState $ \st -> st{ prevFont = currentFont st
                            , currentFont = font' }
     return [Font font']
@@ -119,6 +120,12 @@ instance RoffLikeLexer RoffTokens where
       processFontLetter 'I' fs = fs{ fontItalic = True }
       processFontLetter 'C' fs = fs{ fontMonospace = True }
       processFontLetter _   fs = fs -- do nothing
+      -- the traditional font positions:
+      fromNumericFont "1" = "R"
+      fromNumericFont "2" = "I"
+      fromNumericFont "3" = "B"
+      fromNumericFont "4" = "BI"
+      fromNumericFont f   = f
 
 type Arg = [LinePart]
 
