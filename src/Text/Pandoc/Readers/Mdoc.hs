@@ -251,7 +251,8 @@ parsePrologue = do
   (Lit section _) <- lit
   arch <- optionMaybe (toString <$> lit)
   eol
-  emptyMacro "Os"
+  -- the operating system name, e.g. .Os Debian, isn't used
+  macro "Os" >> manyTill arg eol
   let adjust = B.setMeta "title" (B.str title)
              . B.setMeta "date" date
              . B.setMeta "section" (B.str section)
