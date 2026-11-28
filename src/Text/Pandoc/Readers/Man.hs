@@ -112,9 +112,9 @@ parseTable = do
   updateState $ \st -> st { tableCellsPlain = True }
   let isTbl Tbl{} = True
       isTbl _     = False
-  Tbl _opts rows pos <- msatisfy isTbl
+  Tbl _opts rows _pos <- msatisfy isTbl
   case rows of
-    ((as,_):_) -> try (do
+    ((as,_):_) -> do
       let as' = map (columnTypeToAlignment . columnType) as
       guard $ all isJust as'
       let alignments = catMaybes as'
@@ -133,8 +133,9 @@ parseTable = do
              $ B.table B.emptyCaption (zip alignments widths)
                   (TableHead nullAttr $ toHeaderRow headerRow)
                   [TableBody nullAttr 0 [] $ map toRow bodyRows]
-                  (TableFoot nullAttr [])) <|> fallback pos
-    [] -> fallback pos
+                  (TableFoot nullAttr [])
+    [] -> do -- empty table
+      return $ B.table B.emptyCaption [] (TableHead nullAttr []) [] (TableFoot nullAttr [])
 
  where
 
@@ -167,10 +168,6 @@ parseTable = do
       [TextLine [RoffStr (T.unpack -> [c])]] -> c `elem` ['_','-','=']
       _                     -> False
   isHrule _ = False
-
-  fallback pos = do
-    report $ SkippedContent "TABLE" pos
-    return $ B.para (B.text "TABLE")
 
   columnTypeToAlignment :: Char -> Maybe Alignment
   columnTypeToAlignment c =

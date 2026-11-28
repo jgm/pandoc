@@ -237,14 +237,13 @@ lexTable pos = do
   skipMany lexComment
   spaces
   rows <- lexTableRows
-  morerows <- many $ try $ do
-    string ".T&"
+  morerows <- many $ do
+    try (string ".T&")
     skipMany spacetab
     newline
     lexTableRows
-  string ".TE"
-  skipMany spacetab
-  eofline
+  optional (string ".TE" *> skipMany spacetab *> eofline)
+  -- optional because groff allows a table to end with eof
   return $ singleTok $ Tbl opts (rows <> concat morerows) pos
 
 lexTableRows :: PandocMonad m => RoffLexer m [TableRow]
@@ -268,18 +267,20 @@ tableCell = do
     manyTill anyChar (try (string "T}"))
   simpleCell = do
     tabChar <- tableTabChar <$> getState
-    many $ (char '\\' >> anyChar)
+    many1 $ (char '\\' >> anyChar)
        <|> (notFollowedBy (char tabChar <|> newline) >> anyChar)
 
 tableRow :: PandocMonad m => RoffLexer m [RoffTokens]
 tableRow = do
   tabChar <- tableTabChar <$> getState
-  c <- tableCell
-  cs <- many $ try (char tabChar >> tableCell)
-  skipMany spacetab
-  eofline
+  cells <- do c <- tableCell
+              cs <- many $ try (char tabChar >> tableCell)
+              skipMany spacetab
+              eofline
+              pure (c:cs)
+          <|> ([] <$ lexEmptyLine)
   skipMany lexComment
-  return (c:cs)
+  return cells
 
 tableOptions :: PandocMonad m => RoffLexer m [TableOption]
 tableOptions = many1 tableOption <* spaces <* char ';'
