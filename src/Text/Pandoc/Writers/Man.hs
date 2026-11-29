@@ -121,7 +121,10 @@ blockToMan _ b@(RawBlock f str)
       return empty
 blockToMan _ HorizontalRule = return $ literal ".PP" $$ literal "   *   *   *   *   *"
 blockToMan opts (Header level _ inlines) = do
+  -- headings are bold, so font changes in them need to keep bold:
+  modify $ \st -> st{ stInHeader = True }
   contents <- inlineListToMan opts inlines
+  modify $ \st -> st{ stInHeader = False }
   let heading = case level of
                   1 -> ".SH "
                   _ -> ".SS "
