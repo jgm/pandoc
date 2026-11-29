@@ -13,7 +13,7 @@ Cells spanning rows and columns:
 .PP
 .TS
 tab(@);
-lw(3.9n) s lw(3.9n)
+lbw(3.9n) s lbw(3.9n)
 lw(3.9n) lw(3.9n) lw(3.9n)
 ^ lw(3.9n) lw(3.9n).
 T{

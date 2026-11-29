@@ -171,6 +171,9 @@ blockToMan opts (Table attr blkCapt specs thead tbody tfoot) =
   -- 78n default width - 8n indent = 70n
   let colformats = zipWith (\align width -> aligncode align <> width)
                      alignments iwidths
+  -- header cells are bold:
+  let headerColformats = zipWith (\align width -> aligncode align <> "b" <> width)
+                           alignments iwidths
   -- as before, a header row with only empty cells is omitted:
   let isEmptyCell (Ann.Cell _ _ (Cell _ _ _ _ bs)) = null bs
   let headerGrid = if all (all isEmptyCell) headers
@@ -180,7 +183,7 @@ blockToMan opts (Table attr blkCapt specs thead tbody tfoot) =
   -- tbl uses one format line per row, the last applying to all
   -- remaining rows; a row in which a cell starts uses the column
   -- format, a column spanned from the left 's', and from above '^':
-  let formatLine = T.unwords . zipWith formatEntry colformats
+  let formatLine fs = T.unwords . zipWith formatEntry fs
       formatEntry f TblCell{} = f
       formatEntry f TblEmpty  = f
       formatEntry _ TblHSpan  = "s"
@@ -191,7 +194,8 @@ blockToMan opts (Table attr blkCapt specs thead tbody tfoot) =
   let dropRepeats (x:y:zs) | x == y = dropRepeats (y:zs)
       dropRepeats zs = zs
   let formatLines =
-        case dropRepeats (reverse (map formatLine (headerGrid <> bodyGrid))) of
+        case dropRepeats (reverse (map (formatLine headerColformats) headerGrid <>
+                                   map (formatLine colformats) bodyGrid)) of
           []     -> [T.unwords colformats <> "."]
           (l:ls) -> reverse ((l <> ".") : ls)
   let coldescriptions = vcat (map literal formatLines)
@@ -225,7 +229,10 @@ blockToMan opts (Table attr blkCapt specs thead tbody tfoot) =
       textBlock d = literal "T{" $$ d $$ literal "T}"
   let rowToMan entries =
         hcat . intersperse (char '@') . catMaybes <$> mapM entryToMan entries
+  -- font changes in header cells need to keep bold:
+  modify $ \st -> st{ stInHeader = True }
   colheadings <- mapM rowToMan headerGrid
+  modify $ \st -> st{ stInHeader = False }
   let colheadings' = if null colheadings
                         then empty
                         else vcat colheadings $$ char '_'

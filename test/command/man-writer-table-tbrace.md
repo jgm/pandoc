@@ -9,6 +9,7 @@
 .PP
 .TS
 tab(@);
+lb lb
 l l.
 T{
 a
