@@ -341,10 +341,9 @@ bulletListItemToMs opts (Plain first:rest) = do
                    then empty
                    else literal ".RS 3" $$ rest' $$ literal ".RE"
   return (first'' $$ rest'')
-bulletListItemToMs opts (first:rest) = do
-  first' <- blockToMs opts first
-  rest' <- blockListToMs opts rest
-  return $ literal "\\(bu .RS 3" $$ first' $$ rest' $$ literal ".RE"
+bulletListItemToMs opts blocks = do
+  contents <- blockListToMs opts blocks
+  return $ literal ".IP \\(bu 3" $$ literal ".RS 3" $$ contents $$ literal ".RE"
 
 -- | Convert ordered list item (a list of blocks) to ms.
 orderedListItemToMs :: PandocMonad m
