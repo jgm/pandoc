@@ -167,7 +167,7 @@ escapeNormal = do
     'k' -> escIgnore 'k' groffSkip
     'l' -> escIgnore 'l' [quoteArg]
     'm' -> escIgnore 'm' groffSkip
-    'n' -> escIgnore 'm' groffSkip
+    'n' -> escIgnore 'n' groffSkip
     'o' -> escIgnore 'o' [quoteArg]
     'p' -> escIgnore 'p' []
     'r' -> escIgnore 'r' []
