@@ -524,7 +524,7 @@ continuation =
   <|> (notFollowedBy (mmacroMatching
                       (`elem` ["TP","IP","LP","P","PP","HP",
                                "RE","RS","SH","SS","SV","YS","TH",
-                               "TQ","YS","AT","DT","OP","PD","UC"]))
+                               "TQ","AT","DT","OP","PD","UC"]))
                                 *> parseBlock)
 
 definitionListItem :: PandocMonad m
