@@ -176,6 +176,17 @@ tests = [
     , "upper" =:
       ".IP A) a\nfirst\n.IP B) a\nsecond"
       =?> orderedListWith (1,UpperAlpha,OneParen) [para $ str "first", para $ str "second"]
+    , "letter without delimiter is a term" =:
+      ".IP a\nfirst\n.IP b\nsecond"
+      =?> definitionList [(str "a", [para $ str "first"]),
+                          (str "b", [para $ str "second"])]
+    , "letter with delimiter" =:
+      ".IP a.\nfirst\n.IP b.\nsecond"
+      =?> orderedListWith (1,LowerAlpha,Period)
+            [para $ str "first", para $ str "second"]
+    , "number followed by other text is a term" =:
+      ".IP 3.14\npi"
+      =?> definitionList [(str "3.14", [para $ str "pi"])]
     , "nested" =:
       ".IP \"\\[bu]\"\nfirst\n.RS\n.IP \"\\[bu]\"\n1a\n.IP \"\\[bu]\"\n1b\n.RE"
       =?> bulletList [para (str "first") <> bulletList [para $ str "1a", para $ str "1b"]]

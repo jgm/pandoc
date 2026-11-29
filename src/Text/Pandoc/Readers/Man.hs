@@ -484,15 +484,18 @@ listItem mbListType = try $ do
     (arg1 : _)  -> do
       let cs = linePartsToText arg1
       let cs' = if not (T.any (== '.') cs || T.any (== ')') cs) then cs <> "." else cs
-      let lt = case P.runParser anyOrderedListMarker defaultParserState
-                     "list marker" cs' of
+      let isBullet = cs == "\183" || cs == "-" || cs == "*" || cs == "+"
+      let lt = case P.runParser (anyOrderedListMarker <* P.eof)
+                     defaultParserState "list marker" cs' of
                   Right (start, listtype, listdelim)
                     | cs == cs' -> Ordered (start, listtype, listdelim)
-                    | otherwise -> Ordered (start, listtype, DefaultDelim)
-                  Left _
-                    | cs == "\183" || cs == "-" || cs == "*" || cs == "+"
-                                   -> Bullet
-                    | otherwise    -> Definition cs
+                    -- without a delimiter, only treat numbers as
+                    -- list markers; a single letter is more likely
+                    -- to be a term:
+                    | listtype == Decimal
+                                -> Ordered (start, listtype, DefaultDelim)
+                  _ | isBullet  -> Bullet
+                    | otherwise -> Definition cs
       guard $ listTypeMatches mbListType lt
       skipMany memptyLine
       inls <- option mempty parseInlines
