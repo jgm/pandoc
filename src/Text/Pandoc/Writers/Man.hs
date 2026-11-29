@@ -338,6 +338,10 @@ inlineToMan opts (Code _ str) =
   withFontFeature 'C' (return (literal $ escString opts str))
 inlineToMan opts (Str str@(T.uncons -> Just ('.',_))) =
   return $ afterBreak "\\&" <> literal (escString opts str)
+-- T} at the beginning of a line would end a text block in a table:
+inlineToMan opts (Str str)
+  | "T}" `T.isPrefixOf` str =
+  return $ afterBreak "\\&" <> literal (escString opts str)
 inlineToMan opts (Str str) = return $ literal $ escString opts str
 inlineToMan opts (Math InlineMath str) =
   lift (texMathToInlines InlineMath str) >>= inlineListToMan opts
