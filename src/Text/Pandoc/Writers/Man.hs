@@ -365,7 +365,9 @@ formatSource :: WriterOptions -> FormatOptions -> [SourceLine] -> Doc Text
 formatSource wopts fopts = vcat . map (formatSourceLine wopts fopts)
 
 formatSourceLine :: WriterOptions -> FormatOptions -> SourceLine -> Doc Text
-formatSourceLine _wopts _fopts [] = blankline
+-- note: we don't use blankline here, since consecutive blanklines
+-- are collapsed:
+formatSourceLine _wopts _fopts [] = literal "\n"
 formatSourceLine wopts fopts ts@((_,firstTxt):_) =
   (case T.uncons firstTxt of
      Just ('.',_) -> literal "\\&"
