@@ -496,7 +496,7 @@ lexStringDef mname pos = do -- string definition
         -- the value is the rest of the line, minus an optional
         -- leading quote:
         optional (char '"')
-        lparts <- mconcat <$> many linePart
+        lparts <- coalesce . mconcat <$> many linePart
         eofline
         let ts = singleTok $ TextLine lparts
         updateState $ \st ->
@@ -529,7 +529,7 @@ lexMacroDef mname args pos = do -- macro definition
 
 lexArgs :: PandocMonad m => RoffLexer m [Arg]
 lexArgs = do
-  args <- many $ try oneArg
+  args <- map coalesce <$> many (try oneArg)
   skipMany spacetab
   eofline
   return args
@@ -581,7 +581,7 @@ lexLine = do
   case mode of
     CopyMode   -> optional $ try $ string "\\&"
     NormalMode -> return ()
-  lnparts <- mconcat <$> many1 linePart
+  lnparts <- coalesce . mconcat <$> many1 linePart
   eofline
   go lnparts
   where  -- return empty line if we only have empty strings;
@@ -589,6 +589,17 @@ lexLine = do
     go [] = return mempty
     go (RoffStr "" : xs) = go xs
     go xs = return $ singleTok $ TextLine xs
+
+-- | Merge adjacent 'RoffStr's.
+coalesce :: [LinePart] -> [LinePart]
+coalesce (RoffStr s : xs@(RoffStr _ : _)) =
+  RoffStr (T.concat (s : [t | RoffStr t <- strs])) : coalesce rest
+  where
+    (strs, rest) = span isRoffStr xs
+    isRoffStr RoffStr{} = True
+    isRoffStr _         = False
+coalesce (x:xs) = x : coalesce xs
+coalesce [] = []
 
 linePart :: PandocMonad m => RoffLexer m [LinePart]
 linePart = macroArg <|> escape <|>
