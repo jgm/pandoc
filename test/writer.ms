@@ -20,6 +20,9 @@
 .nr HM 1.25i
 .\" bottom margin
 .nr FM 1.25i
+.\" in nroff mode, use a whole number of lines, to work around a bug
+.\" with footnotes in groff's ms (https://savannah.gnu.org/bugs/?68980)
+.if n .nr FM \n[FM]/1v*1v
 .\" header/footer width
 .nr LT \n[LL]
 .\" point size
@@ -35,7 +38,7 @@
 .\" footnote width
 .nr FL \n[LL]
 .\" footnote point size
-.nr FPS (\n[PS] - 2000)
+.nr FPS (\n[PS] - 2p)
 .\" color used for strikeout
 .defcolor strikecolor rgb 0.7 0.7 0.7
 .\" point size difference between heading levels
