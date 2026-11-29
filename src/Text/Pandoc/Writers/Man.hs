@@ -31,6 +31,7 @@ import Text.Pandoc.Options
 import Text.DocLayout
 import Text.Pandoc.Shared
 import Text.Pandoc.URI
+import Text.Pandoc.Walk (walk)
 import Text.Pandoc.Writers.Math
 import Text.Pandoc.Writers.Shared
 import Text.Pandoc.Writers.Roff
@@ -123,7 +124,7 @@ blockToMan _ HorizontalRule = return $ literal ".PP" $$ literal "   *   *   *   
 blockToMan opts (Header level _ inlines) = do
   -- headings are bold, so font changes in them need to keep bold:
   modify $ \st -> st{ stInHeader = True }
-  contents <- inlineListToMan opts inlines
+  contents <- inlineListToMan opts (singleLine inlines)
   modify $ \st -> st{ stInHeader = False }
   let heading = case level of
                   1 -> ".SH "
@@ -265,6 +266,19 @@ blockListToMan opts blocks =
    go [] = []
    go (h@Header{} : Para ils : rest) = h : Plain ils : go rest
    go (x : xs) = x : go xs
+
+-- | Simplify inlines for a context where the output must be a
+-- single line, such as a heading: links and images are replaced
+-- by their text, since they are rendered using macros on separate
+-- lines, and line breaks are replaced by spaces.
+singleLine :: [Inline] -> [Inline]
+singleLine = walk go
+  where
+    go (Link _ txt _)       = Span nullAttr txt
+    go (Image _ alt _)      = Span nullAttr alt
+    go LineBreak            = Space
+    go (Math DisplayMath m) = Math InlineMath m
+    go x                    = x
 
 -- | Convert list of Pandoc inline elements to man.
 inlineListToMan :: PandocMonad m => WriterOptions -> [Inline] -> StateT WriterState m (Doc Text)
