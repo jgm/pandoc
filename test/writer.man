@@ -180,7 +180,7 @@ Three
 Multiple paragraphs:
 .IP "1." 3
 Item 1, graf one.
-.RS 4
+.RS 3
 .PP
 Item 1.
 graf two.
@@ -207,7 +207,7 @@ Here\(cqs another:
 First
 .IP "2." 3
 Second:
-.RS 4
+.RS 3
 .IP \(bu 2
 Fee
 .IP \(bu 2
@@ -223,7 +223,7 @@ Same thing but with paragraphs:
 First
 .IP "2." 3
 Second:
-.RS 4
+.RS 3
 .IP \(bu 2
 Fee
 .IP \(bu 2
@@ -267,10 +267,10 @@ a subsublist
 Nesting:
 .IP "D." 3
 Upper Alpha
-.RS 4
+.RS 3
 .IP "I." 3
 Upper Roman.
-.RS 4
+.RS 3
 .IP "(1)" 4
 Decimal start with 1
 .RS 4
@@ -285,7 +285,7 @@ Autonumbering:
 Autonumber.
 .IP "2." 3
 More.
-.RS 4
+.RS 3
 .IP "1." 3
 Nested.
 .RE

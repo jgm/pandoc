@@ -222,7 +222,8 @@ orderedListItemToMan opts num indent (first:rest) = do
   let first'' = literal (".IP \"" <> T.pack num' <> "\" " <> tshow indent) $$ first'
   let rest''  = if null rest
                    then empty
-                   else literal ".RS 4" $$ rest' $$ literal ".RE"
+                   else literal (".RS " <> tshow indent) $$ rest' $$
+                        literal ".RE"
   return $ first'' $$ rest''
 
 -- | Convert definition list item (label, list of blocks) to man.
