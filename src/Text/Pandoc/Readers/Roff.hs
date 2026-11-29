@@ -279,16 +279,20 @@ tableCell = do
   -- lex the cell using the current state, so that strings and
   -- macros defined earlier are available:
   st <- getState
-  (enclosedCell <|> simpleCell) >>= lift . lexRoffWith st pos . T.pack
+  (enclosedCell <|> simpleCell) >>= lift . lexRoffWith st pos
   where
   enclosedCell = do
     try (string "T{")
+    firstLine <- takeWhileP (/= '\n')
     -- the closing T} must be at the beginning of a line:
-    manyTill anyChar (try (newline *> string "T}"))
+    otherLines <- manyTill (newline *> takeWhileP (/= '\n'))
+                           (try (newline *> string "T}"))
+    return $ T.intercalate "\n" (firstLine : otherLines)
   simpleCell = do
     tabChar <- tableTabChar <$> getState
-    concat <$> many ((\c -> ['\\', c]) <$> (char '\\' *> anyChar)
-       <|> (:[]) <$> (notFollowedBy (char tabChar <|> newline) >> anyChar))
+    T.concat <$> many
+      (takeWhile1P (\c -> c /= '\\' && c /= tabChar && c /= '\n')
+       <|> (T.cons '\\' . T.singleton) <$> (char '\\' *> anyChar))
 
 tableRow :: PandocMonad m => RoffLexer m [RoffTokens]
 tableRow = do
