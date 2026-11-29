@@ -156,18 +156,28 @@ parseTable = do
     let blockstcell = try $ do
           skipMany memptyLine
           mconcat <$> many parseBlock <* eof
+    -- a cell can only be parsed as plain if it has no blank lines
+    -- (except at the start) or tables, so don't try otherwise:
+    let isBlockToken EmptyLine = True
+        isBlockToken Tbl{}     = True
+        isBlockToken _         = False
+    let mightBePlain = not $ any isBlockToken $
+                         dropWhile isEmptyLine ts'
     res <- if null ts'
-              then return $ Right mempty
-              else lift $ readWithMTokens plaintcell st ts'
+              then return $ Just mempty
+              else if mightBePlain
+                      then either (const Nothing) Just <$>
+                             lift (readWithMTokens plaintcell st ts')
+                      else return Nothing
     case res of
-      Left _  -> do
+      Nothing -> do
         res' <- lift $ readWithMTokens blockstcell st ts'
         case res' of
           Left _  -> Prelude.fail "Could not parse table cell"
           Right x -> do
             updateState $ \s -> s{ tableCellsPlain = False }
             return x
-      Right x -> return x
+      Just x -> return x
 
   isHrule :: TableRow -> Bool
   isHrule (fs@(_:_), _)
@@ -256,9 +266,11 @@ mline = msatisfy isTextLine where
   isTextLine _ = False
 
 memptyLine :: PandocMonad m => ManParser m RoffToken
-memptyLine = msatisfy isEmptyLine where
-  isEmptyLine EmptyLine = True
-  isEmptyLine _ = False
+memptyLine = msatisfy isEmptyLine
+
+isEmptyLine :: RoffToken -> Bool
+isEmptyLine EmptyLine = True
+isEmptyLine _ = False
 
 mmacro :: PandocMonad m => T.Text -> ManParser m RoffToken
 mmacro mk = mmacroMatching (== mk)
