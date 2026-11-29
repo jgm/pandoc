@@ -278,7 +278,8 @@ tableCell = do
   where
   enclosedCell = do
     try (string "T{")
-    manyTill anyChar (try (string "T}"))
+    -- the closing T} must be at the beginning of a line:
+    manyTill anyChar (try (newline *> string "T}"))
   simpleCell = do
     tabChar <- tableTabChar <$> getState
     concat <$> many1 ((\c -> ['\\', c]) <$> (char '\\' *> anyChar)

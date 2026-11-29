@@ -222,6 +222,15 @@ tests = [
             (TableHead nullAttr [])
             [TableBody nullAttr 0 [] $ map toRow [[plain $ text "a b c d"], [plain $ str "f"]]]
             (TableFoot nullAttr [])
+    , "T} not at start of line" =:
+      ".TS\nl l.\nT{\na T} b\nT}\tc\n.TE"
+      =?> table
+            emptyCaption
+            (replicate 2 (AlignLeft, ColWidthDefault))
+            (TableHead nullAttr [])
+            [TableBody nullAttr 0 [] $ map toRow
+              [[plain (text "a T} b"), plain (str "c")]]]
+            (TableFoot nullAttr [])
     , "escapes in simple cell" =:
       ".TS\nl l.\na\\fBb\\fR\t\\(lq\n.TE"
       =?> table
