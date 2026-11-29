@@ -235,7 +235,8 @@ definitionListItemToMan :: PandocMonad m
 definitionListItemToMan opts (label, defs) = do
   -- in most man pages, option and other code in option lists is boldface,
   -- but not other things, so we try to reproduce this style:
-  labelText <- inlineListToMan opts label
+  -- the tag of .TP must be a single line:
+  labelText <- inlineListToMan opts (singleLine label)
   contents <- if null defs
                  then return empty
                  else case mconcat defs of
