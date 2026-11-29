@@ -327,6 +327,9 @@ handleInlineMacro mname args _pos =
     "MT" -> parseEmailLink args
     "B"  -> parseBold args
     "I"  -> parseItalic args
+    "SB" -> parseBold args -- small bold
+    "SM" -> parseWithFont id args -- small
+    "MR" -> parseManRef args
     "br" -> return linebreak
     "BI" -> parseAlternatingFonts [strong, emph] args
     "IB" -> parseAlternatingFonts [emph, strong] args
@@ -345,21 +348,32 @@ handleInlineMacro mname args _pos =
               []     -> return mempty
     _ -> mzero
 
-parseBold :: PandocMonad m => [Arg] -> ManParser m Inlines
-parseBold [] = do
+-- | Apply a font to the arguments, or to the next text line if
+-- there are no arguments.
+parseWithFont :: PandocMonad m
+              => (Inlines -> Inlines) -> [Arg] -> ManParser m Inlines
+parseWithFont f [] = do
   TextLine lparts <- mline
-  return $ extractSpaces strong $ linePartsToInlines lparts
-parseBold args = return $
-  extractSpaces strong $
+  return $ extractSpaces f $ linePartsToInlines lparts
+parseWithFont f args = return $
+  extractSpaces f $
   mconcat $ intersperse B.space $ map linePartsToInlines args
 
+parseBold :: PandocMonad m => [Arg] -> ManParser m Inlines
+parseBold = parseWithFont strong
+
 parseItalic :: PandocMonad m => [Arg] -> ManParser m Inlines
-parseItalic [] = do
-  TextLine lparts <- mline
-  return $ extractSpaces emph $ linePartsToInlines lparts
-parseItalic args = return $
-  extractSpaces emph $
-  mconcat $ intersperse B.space $ map linePartsToInlines args
+parseItalic = parseWithFont emph
+
+-- | Parse a man page reference: @.MR topic section [trailing-text]@.
+parseManRef :: PandocMonad m => [Arg] -> ManParser m Inlines
+parseManRef [] = return mempty
+parseManRef (topic:rest) = return $
+  emph (linePartsToInlines topic) <>
+  case rest of
+    []           -> mempty
+    (sec:trail) -> str ("(" <> linePartsToText sec <> ")") <>
+                   mconcat (map linePartsToInlines (take 1 trail))
 
 parseAlternatingFonts :: [Inlines -> Inlines]
                       -> [Arg]
