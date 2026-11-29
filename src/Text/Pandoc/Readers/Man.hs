@@ -341,10 +341,12 @@ handleInlineMacro mname args _pos =
                    $ map linePartsToInlines args
     "YS" -> return mempty
     "OP" -> case args of
-              (x:ys) -> return $ B.space <> str "[" <> B.space <>
-                         mconcat (extractSpaces strong (linePartsToInlines x) :
-                           map ((B.space <>) . linePartsToInlines) ys)
-                         <> B.space <> str "]"
+              -- option name in bold, arguments in italics:
+              (x:ys) -> return $ str "[" <>
+                         extractSpaces strong (linePartsToInlines x) <>
+                         mconcat (map ((B.space <>) . extractSpaces emph .
+                                        linePartsToInlines) ys)
+                         <> str "]"
               []     -> return mempty
     _ -> mzero
 

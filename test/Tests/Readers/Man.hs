@@ -73,6 +73,11 @@ tests = [
       "See\n.MR ls 1 ,\nfor details."
       =?> para (str "See" <> space <> emph (str "ls") <> str "(1)," <>
                 space <> text "for details.")
+    , "OP" =:
+      ".SY cmd\n.OP \\-f file\n.OP \\-v\n.YS"
+      =?> para (strong (str "cmd") <> space <>
+                str "[" <> strong (str "-f") <> space <> emph (str "file") <>
+                str "]" <> space <> str "[" <> strong (str "-v") <> str "]")
     , "URL link" =:
       ".UR http://example.com\nsome text\n.UE ."
       =?> para (link "http://example.com" "" (text "some text") <> str ".")
