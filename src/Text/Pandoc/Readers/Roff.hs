@@ -226,6 +226,8 @@ lexMacro = do
     "while" -> lexConditional "while"
                -- this doesn't get the semantics right but
                -- avoids parse errors
+    "ds"  -> lexStringDef macroName pos
+    "ds1" -> lexStringDef macroName pos
 
     _ -> do
        args <- lexArgs
@@ -234,8 +236,6 @@ lexMacro = do
          "TS"   -> lexTable pos
          "de"   -> lexMacroDef macroName args pos
          "de1"  -> lexMacroDef macroName args pos
-         "ds"   -> lexStringDef macroName args pos
-         "ds1"  -> lexStringDef macroName args pos
          "sp"   -> return $ singleTok EmptyLine
          "so"   -> lexIncludeFile args pos
          _      -> resolveMacro macroName args pos
@@ -481,15 +481,25 @@ resolveMacro macroName args pos = do
       return $ RoffTokens . fmap fillMacroArg . unRoffTokens $ ts
 
 lexStringDef :: PandocMonad m
-             => T.Text -> [Arg] -> SourcePos -> RoffLexer m RoffTokens
-lexStringDef mname args pos = do -- string definition
-   case args of
-     []     -> report $ SkippedContent ("." <> mname) pos
-     (x:ys) -> do
-       let ts = singleTok $ TextLine (intercalate [RoffStr " " ] ys)
-       let stringName = linePartsToText x
-       updateState $ \st ->
-         st{ customMacros = M.insert stringName ts (customMacros st) }
+             => T.Text -> SourcePos -> RoffLexer m RoffTokens
+lexStringDef mname pos = do -- string definition
+   skipMany spacetab
+   stringName <- linePartsToText . mconcat <$>
+                   many (escape <|> regularText <|> quoteChar)
+   if T.null stringName
+      then do
+        _ <- lexArgs
+        report $ SkippedContent ("." <> mname) pos
+      else do
+        skipMany spacetab
+        -- the value is the rest of the line, minus an optional
+        -- leading quote:
+        optional (char '"')
+        lparts <- mconcat <$> many linePart
+        eofline
+        let ts = singleTok $ TextLine lparts
+        updateState $ \st ->
+          st{ customMacros = M.insert stringName ts (customMacros st) }
    return mempty
 
 lexMacroDef :: PandocMonad m

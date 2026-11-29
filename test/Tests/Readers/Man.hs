@@ -103,6 +103,9 @@ tests = [
     , "stray .." =:
       "foo\n..\nbar"
       =?> para (text "foo bar")
+    , ".ds value is rest of line" =:
+      ".ds X \"a  b\"\n.ds Y  c d \n.nf\n\\*X\n\\*Y|\n.fi"
+      =?> codeBlock "a  b\"\nc d |"
     , ".ds without arguments" =:
       ".ds\nhello"
       =?> para (str "hello")
