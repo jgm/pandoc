@@ -312,8 +312,9 @@ inlineToMan _ il@(RawInline f str)
   | otherwise         = do
       report $ InlineNotRendered il
       return empty
-inlineToMan _ LineBreak = return $
-  cr <> literal ".PD 0" $$ literal ".P" $$ literal ".PD" <> cr
+-- Note: we don't use .P here, because it would end an
+-- indented paragraph (e.g. a list item).
+inlineToMan _ LineBreak = return $ cr <> literal ".br" <> cr
 inlineToMan _ SoftBreak = return $ afterBreak "\\" <> space
 inlineToMan _ Space = return $ afterBreak "\\" <> space
 inlineToMan opts (Link _ txt (src, _))
