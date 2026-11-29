@@ -198,10 +198,9 @@ bulletListItemToMan opts (Plain first:rest) = do
                    then empty
                    else literal ".RS 2" $$ rest' $$ literal ".RE"
   return (first'' $$ rest'')
-bulletListItemToMan opts (first:rest) = do
-  first' <- blockToMan opts first
-  rest' <- blockListToMan opts rest
-  return $ literal "\\(bu .RS 2" $$ first' $$ rest' $$ literal ".RE"
+bulletListItemToMan opts blocks = do
+  contents <- blockListToMan opts blocks
+  return $ literal ".IP \\(bu 2" $$ literal ".RS 2" $$ contents $$ literal ".RE"
 
 -- | Convert ordered list item (a list of blocks) to man.
 orderedListItemToMan :: PandocMonad m
