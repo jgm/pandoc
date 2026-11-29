@@ -35,7 +35,7 @@ import Control.Monad.Except (throwError)
 import Control.Monad.Trans (lift)
 import Text.Pandoc.Class.PandocMonad
        (getResourcePath, readFileFromDirs, PandocMonad(..), report)
-import Data.Char (isLetter, isLower, toLower, toUpper, isAlphaNum)
+import Data.Char (isLetter, isLower, toLower, toUpper)
 import Data.Default (Default)
 import qualified Data.Map as M
 import Data.List (intercalate)
@@ -213,9 +213,13 @@ lexMacro = do
   guard $ sourceColumn pos == 1 || afterConditional st
   char '.' <|> char '\''
   skipMany spacetab
-  macroName <- takeWhileP isAlphaNum
+  -- macro names may contain any characters except spaces;
+  -- we also stop at escapes:
+  macroName <- takeWhileP (\c -> c /= ' ' && c /= '\t' && c /= '\n' &&
+                                 c /= '\r' && c /= '\\')
   case macroName of
     "nop" -> return mempty
+    "."   -> mempty <$ lexArgs -- stray end of macro definition
     "ie"  -> lexConditional "ie"
     "if"  -> lexConditional "if"
     "el"  -> lexConditional "el"

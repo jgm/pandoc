@@ -97,6 +97,12 @@ tests = [
     , "macro argument \\$0" =:
       ".de XX\nin \\\\$0\n..\n.XX"
       =?> para (text "in XX")
+    , "macro name with punctuation" =:
+      ".de }1\nfoo\n..\n.}1"
+      =?> para (str "foo")
+    , "stray .." =:
+      "foo\n..\nbar"
+      =?> para (text "foo bar")
     , ".ds without arguments" =:
       ".ds\nhello"
       =?> para (str "hello")
