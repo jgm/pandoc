@@ -161,7 +161,28 @@ blockToMan opts (Table _ blkCapt specs thead tbody tfoot) =
   let coldescriptions = literal $ T.unwords
                         (zipWith (\align width -> aligncode align <> width)
                         alignments iwidths) <> "."
-  colheadings <- mapM (blockListToMan opts) headers
+  -- Vertical space at the beginning of a cell misaligns the cells
+  -- in a row.  So we render paragraphs as Plain, separated by .sp
+  -- (.PP would also reset the indentation), and if a cell starts
+  -- with another kind of block (e.g. a list, which uses .IP), we
+  -- suppress paragraph spacing in the cell with .PD 0:
+  let cellToMan bs = do
+        d <- vcat <$> zipWithM cellBlockToMan (Nothing : map Just bs) bs
+        pure $ case bs of
+                 (Para{}:_)  -> d
+                 (Plain{}:_) -> d
+                 []          -> d
+                 _           -> literal ".PD 0" $$ d $$ literal ".PD"
+      cellBlockToMan prev (Para ils) =
+        (case prev of
+           Nothing        -> id
+           Just Header{}  -> id -- see blockListToMan
+           Just Para{}    -> (literal ".sp" $$)
+           Just Plain{}   -> (literal ".sp" $$)
+           Just _         -> (literal ".PP" $$))
+        <$> blockToMan opts (Plain ils)
+      cellBlockToMan _ b = blockToMan opts b
+  colheadings <- mapM cellToMan headers
   let makeRow cols = literal "T{" $$
                      vcat (intersperse (literal "T}@T{") cols) $$
                      literal "T}"
@@ -169,7 +190,7 @@ blockToMan opts (Table _ blkCapt specs thead tbody tfoot) =
                         then empty
                         else makeRow colheadings $$ char '_'
   body <- mapM (\row -> do
-                         cols <- mapM (blockListToMan opts) row
+                         cols <- mapM cellToMan row
                          return $ makeRow cols) rows
   return $ literal ".PP" $$ caption' $$
            literal ".TS" $$ literal "tab(@);" $$ coldescriptions $$
