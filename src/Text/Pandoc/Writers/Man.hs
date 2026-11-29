@@ -19,7 +19,7 @@ import Control.Monad.State.Strict ( StateT, gets, modify, evalStateT )
 import Control.Monad.Trans (MonadTrans(lift))
 import Data.List (intersperse)
 import Data.List.NonEmpty (nonEmpty)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, catMaybes)
 import qualified Data.Map as M
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -32,6 +32,7 @@ import Text.DocLayout
 import Text.Pandoc.Shared
 import Text.Pandoc.URI
 import Text.Pandoc.Walk (walk)
+import qualified Text.Pandoc.Writers.AnnotatedTable as Ann
 import Text.Pandoc.Writers.Math
 import Text.Pandoc.Writers.Shared
 import Text.Pandoc.Writers.Roff
@@ -145,8 +146,18 @@ blockToMan opts (CodeBlock attr str) = do
 blockToMan opts (BlockQuote blocks) = do
   contents <- blockListToMan opts blocks
   return $ literal ".RS" $$ contents $$ literal ".RE"
-blockToMan opts (Table _ blkCapt specs thead tbody tfoot) =
-  let (caption, alignments, widths, headers, rows) = toLegacyTable blkCapt specs thead tbody tfoot
+blockToMan opts (Table attr blkCapt specs thead tbody tfoot) =
+  let (caption, alignments, widths, _, _) =
+        toLegacyTable blkCapt specs thead tbody tfoot
+      Ann.Table _ _ _ (Ann.TableHead _ headRows) bodies
+                (Ann.TableFoot _ footRows) =
+        Ann.toTable attr blkCapt specs thead tbody tfoot
+      headerCells (Ann.HeaderRow _ _ cs) = cs
+      bodyCells (Ann.BodyRow _ _ rh rb) = rh <> rb
+      headers = map headerCells headRows
+      rows = concatMap (\(Ann.TableBody _ _ ih rs) ->
+                          map headerCells ih <> map bodyCells rs) bodies
+             <> map headerCells footRows
       aligncode AlignLeft    = "l"
       aligncode AlignRight   = "r"
       aligncode AlignCenter  = "c"
@@ -158,9 +169,32 @@ blockToMan opts (Table _ blkCapt specs thead tbody tfoot) =
                    then repeat ""
                    else map (T.pack . printf "w(%0.1fn)" . (70 *)) widths
   -- 78n default width - 8n indent = 70n
-  let coldescriptions = literal $ T.unwords
-                        (zipWith (\align width -> aligncode align <> width)
-                        alignments iwidths) <> "."
+  let colformats = zipWith (\align width -> aligncode align <> width)
+                     alignments iwidths
+  -- as before, a header row with only empty cells is omitted:
+  let isEmptyCell (Ann.Cell _ _ (Cell _ _ _ _ bs)) = null bs
+  let headerGrid = if all (all isEmptyCell) headers
+                      then []
+                      else tableGrid (length specs) headers
+  let bodyGrid = tableGrid (length specs) rows
+  -- tbl uses one format line per row, the last applying to all
+  -- remaining rows; a row in which a cell starts uses the column
+  -- format, a column spanned from the left 's', and from above '^':
+  let formatLine = T.unwords . zipWith formatEntry colformats
+      formatEntry f TblCell{} = f
+      formatEntry f TblEmpty  = f
+      formatEntry _ TblHSpan  = "s"
+      formatEntry _ TblVSpan  = "^"
+  -- Since the last format line applies to all remaining rows, we
+  -- can omit trailing lines that are the same as the one before;
+  -- in particular, a table without spans needs only one line:
+  let dropRepeats (x:y:zs) | x == y = dropRepeats (y:zs)
+      dropRepeats zs = zs
+  let formatLines =
+        case dropRepeats (reverse (map formatLine (headerGrid <> bodyGrid))) of
+          []     -> [T.unwords colformats <> "."]
+          (l:ls) -> reverse ((l <> ".") : ls)
+  let coldescriptions = vcat (map literal formatLines)
   -- Vertical space at the beginning of a cell misaligns the cells
   -- in a row.  So we render paragraphs as Plain, separated by .sp
   -- (.PP would also reset the indentation), and if a cell starts
@@ -182,16 +216,20 @@ blockToMan opts (Table _ blkCapt specs thead tbody tfoot) =
            Just _         -> (literal ".PP" $$))
         <$> blockToMan opts (Plain ils)
       cellBlockToMan _ b = blockToMan opts b
-  colheadings <- mapM cellToMan headers
-  let makeRow cols = literal "T{" $$
-                     vcat (intersperse (literal "T}@T{") cols) $$
-                     literal "T}"
-  let colheadings' = if all null headers
+  -- in the data, a column spanned from the left has no entry, and
+  -- a column spanned from above has an empty entry:
+  let entryToMan (TblCell bs) = Just . textBlock <$> cellToMan bs
+      entryToMan TblEmpty     = pure $ Just $ textBlock empty
+      entryToMan TblVSpan     = pure $ Just empty
+      entryToMan TblHSpan     = pure Nothing
+      textBlock d = literal "T{" $$ d $$ literal "T}"
+  let rowToMan entries =
+        hcat . intersperse (char '@') . catMaybes <$> mapM entryToMan entries
+  colheadings <- mapM rowToMan headerGrid
+  let colheadings' = if null colheadings
                         then empty
-                        else makeRow colheadings $$ char '_'
-  body <- mapM (\row -> do
-                         cols <- mapM cellToMan row
-                         return $ makeRow cols) rows
+                        else vcat colheadings $$ char '_'
+  body <- mapM rowToMan bodyGrid
   return $ literal ".PP" $$ caption' $$
            literal ".TS" $$ literal "tab(@);" $$ coldescriptions $$
            colheadings' $$ vcat body $$ literal ".TE"
@@ -209,6 +247,31 @@ blockToMan opts (DefinitionList items) = do
   return (vcat contents)
 blockToMan opts (Figure attr capt body) = do
   blockToMan opts (figureDiv attr capt body)
+
+-- | An entry in a row of a tbl table.
+data TblEntry = TblCell [Block] -- ^ a cell starts here
+              | TblHSpan        -- ^ spanned by a cell to the left
+              | TblVSpan        -- ^ spanned by a cell above
+              | TblEmpty        -- ^ no cell
+
+-- | Lay out rows of cells on a grid with the given number of columns,
+-- taking row and column spans into account.
+tableGrid :: Int -> [[Ann.Cell]] -> [[TblEntry]]
+tableGrid numcols rows =
+  [ [ M.findWithDefault TblEmpty (r, c) grid | c <- [0 .. numcols - 1] ]
+  | r <- [0 .. length rows - 1] ]
+  where
+    -- M.unions is left-biased, so earlier cells take precedence:
+    grid = M.unions
+      [ M.fromList [ ((r + dr, c + dc), entry dr dc)
+                   | dr <- [0 .. rs - 1], dc <- [0 .. cs - 1] ]
+      | (r, row) <- zip [0 :: Int ..] rows
+      , Ann.Cell _ (Ann.ColNumber c) (Cell _ _ (RowSpan rs) (ColSpan cs) bs)
+          <- row
+      , let entry 0 0 = TblCell bs
+            entry 0 _ = TblHSpan
+            entry _ 0 = TblVSpan
+            entry _ _ = TblHSpan ]
 
 -- | Convert bullet list item (list of blocks) to man.
 bulletListItemToMan :: PandocMonad m => WriterOptions -> [Block] -> StateT WriterState m (Doc Text)
