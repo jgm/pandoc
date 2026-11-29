@@ -388,14 +388,29 @@ lexConditional mname = do
 
 expression :: PandocMonad m => RoffLexer m (Maybe Bool)
 expression = do
-  raw <- charsInBalanced '(' ')' (T.singleton <$> (satisfy (/= '\n')))
-      <|> takeWhile1P (\c -> c /= ' ' && c /= '\t' && c /= '\n' && c /= '\r')
-  return $
-    case raw of
-      "1"  -> Just True
-      "n"  -> Just True  -- nroff mode
-      "t"  -> Just False -- troff mode
-      _    -> Nothing
+  negated <- option False (True <$ char '!')
+  v <- definedTest <|> simpleTest
+  return $ if negated then not <$> v else v
+ where
+  notSpace c = c /= ' ' && c /= '\t' && c /= '\n' && c /= '\r'
+  definedTest = try $ do
+    char 'd'
+    skipMany spacetab
+    name <- takeWhile1P notSpace
+    Just . M.member name . customMacros <$> getState
+  simpleTest = do
+    raw <- charsInBalanced '(' ')' (T.singleton <$> (satisfy (/= '\n')))
+        <|> takeWhile1P notSpace
+    -- in copy mode, backslashes may be doubled:
+    return $
+      case T.replace "\\\\" "\\" raw of
+        "1"  -> Just True
+        "0"  -> Just False
+        "n"  -> Just True  -- nroff mode
+        "t"  -> Just False -- troff mode
+        "\\n(.g" -> Just True -- groff
+        "\\n[.g]" -> Just True -- groff
+        _    -> Nothing
 
 lexGroup :: PandocMonad m => RoffLexer m RoffTokens
 lexGroup = do

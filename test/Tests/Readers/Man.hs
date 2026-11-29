@@ -106,6 +106,18 @@ tests = [
     , "unterminated .de" =:
       "hello\n.de XX\nfoo"
       =?> para (str "hello")
+    , "conditional with negation" =:
+      ".if !t yes\n.if !n no"
+      =?> para (str "yes")
+    , "conditional 0" =:
+      ".ie 0 no\n.el yes"
+      =?> para (str "yes")
+    , "conditional with \\n(.g" =:
+      ".ie \\n(.g .ds Aq \\(aq\n.el .ds Aq '\n\\*(Aq"
+      =?> para (str "'")
+    , "conditional with d" =:
+      ".ds Zz x\n.if d Zz yes\n.if dYy no\n.if !d Yy yes"
+      =?> para (text "yes yes")
     , ".if doesn't affect .el" =:
       ".ie t no\n.if n yes\n.el yes"
       =?> para (text "yes yes")
