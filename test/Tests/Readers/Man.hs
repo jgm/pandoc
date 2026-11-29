@@ -63,6 +63,15 @@ tests = [
     , "link" =:
       ".BR aa (1)"
       =?> para (strong (str "aa") <> str "(1)")
+    , "URL link" =:
+      ".UR http://example.com\nsome text\n.UE ."
+      =?> para (link "http://example.com" "" (text "some text") <> str ".")
+    , "URL link without text" =:
+      ".UR http://example.com\n.UE"
+      =?> para (link "http://example.com" "" (str "http://example.com"))
+    , "email link without text" =:
+      ".MT me@example.com\n.ME"
+      =?> para (link "mailto:me@example.com" "" (str "me@example.com"))
     , "macro argument in control line" =:
       ".de XX\n.B \\\\$1\n..\n.XX hello"
       =?> para (strong (str "hello"))

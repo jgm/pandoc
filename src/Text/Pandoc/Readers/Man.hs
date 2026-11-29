@@ -534,7 +534,9 @@ parseLink args = do
   let url = case args of
               [] -> ""
               (x:_) -> linePartsToText x
-  return $ link url "" contents <>
+  -- if there is no link text, the URL is displayed:
+  let contents' = if null contents then str url else contents
+  return $ link url "" contents' <>
     case endargs of
       []    -> mempty
       (x:_) -> linePartsToInlines x
@@ -543,10 +545,13 @@ parseEmailLink :: PandocMonad m => [Arg] -> ManParser m Inlines
 parseEmailLink args = do
   contents <- mconcat <$> many lineInl
   ControlLine _ endargs _ <- mmacro "ME"
-  let url = case args of
-              [] -> ""
-              (x:_) -> "mailto:" <> linePartsToText x
-  return $ link url "" contents <>
+  let address = case args of
+                  [] -> ""
+                  (x:_) -> linePartsToText x
+  -- if there is no link text, the address is displayed:
+  let contents' = if null contents then str address else contents
+  let url = if T.null address then "" else "mailto:" <> address
+  return $ link url "" contents' <>
     case endargs of
       []    -> mempty
       (x:_) -> linePartsToInlines x
