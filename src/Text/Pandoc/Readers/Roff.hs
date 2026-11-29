@@ -26,6 +26,7 @@ module Text.Pandoc.Readers.Roff
   , RoffTokens(..)
   , linePartsToText
   , lexRoff
+  , lexRoffInputs
   )
 where
 
@@ -637,6 +638,16 @@ linePartsToText = mconcat . map go
 -- | Tokenize a string as a sequence of roff tokens.
 lexRoff :: PandocMonad m => SourcePos -> T.Text -> m RoffTokens
 lexRoff = lexRoffWith def
+
+-- | Tokenize several inputs in sequence, so that strings and macros
+-- defined in one are available in those that follow.
+lexRoffInputs :: PandocMonad m => [(SourcePos, T.Text)] -> m RoffTokens
+lexRoffInputs = go def
+  where
+    go _ [] = return mempty
+    go st ((pos, txt):rest) = do
+      (ts, st') <- lexRoffWithState st pos txt
+      (ts <>) <$> go st' rest
 
 -- | Tokenize a string as a sequence of roff tokens, starting with
 -- the given state.

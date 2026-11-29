@@ -281,6 +281,7 @@ extra-source-files:
                  test/command/3971b.tex
                  test/command/man-so-defs.man
                  test/command/man-so-loop.man
+                 test/command/man-uses-defs.man
                  test/command/5876.yaml
                  test/command/5876/metadata/5876.yaml
                  test/command/5876/metadata/command/5876.yaml

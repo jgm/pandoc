@@ -70,7 +70,7 @@ readMan :: (PandocMonad m, ToSources a)
         -> m Pandoc
 readMan opts s = do
   let Sources inps = toSources s
-  tokenz <- mconcat <$> mapM (uncurry lexRoff) inps
+  tokenz <- lexRoffInputs inps
   let state = def {readerOptions = opts} :: ManState
   eitherdoc <- readWithMTokens parseMan state
      (Foldable.toList . unRoffTokens $ tokenz)
