@@ -19,6 +19,9 @@ module Text.Pandoc.Writers.Roff (
     , EscapeMode(..)
     , escapeString
     , withFontFeature
+    , TblEntry(..)
+    , tblGrids
+    , tblFormatLines
     ) where
 import Data.Char (ord, isAscii)
 import Control.Monad.State.Strict
@@ -32,6 +35,7 @@ import Text.Pandoc.Definition
 import Text.DocLayout
 import Text.Printf (printf)
 import Text.Pandoc.RoffChar (standardEscapes, characterCodes)
+import qualified Text.Pandoc.Writers.AnnotatedTable as Ann
 
 data WriterState = WriterState { stHasInlineMath :: Bool
                                , stFirstPara     :: Bool
@@ -127,3 +131,78 @@ withFontFeature c action = do
   modify $ \st -> st{ stFontFeatures = Map.adjust not c $ stFontFeatures st }
   end <- fontChange
   return $ begin <> d <> end
+
+-- | An entry in a row of a tbl table.
+data TblEntry = TblCell [Block] -- ^ a cell starts here
+              | TblHSpan        -- ^ spanned by a cell to the left
+              | TblVSpan        -- ^ spanned by a cell above
+              | TblEmpty        -- ^ no cell
+
+-- | Lay out the header rows and the other rows of a table on grids,
+-- taking row and column spans into account.  A header with only
+-- empty cells is omitted.
+tblGrids :: Attr -> Caption -> [ColSpec] -> TableHead -> [TableBody]
+         -> TableFoot -> ([[TblEntry]], [[TblEntry]])
+tblGrids attr capt specs thead tbodies tfoot = (headerGrid, bodyGrid)
+  where
+    Ann.Table _ _ _ (Ann.TableHead _ headRows) bodies
+              (Ann.TableFoot _ footRows) =
+      Ann.toTable attr capt specs thead tbodies tfoot
+    headerCells (Ann.HeaderRow _ _ cs) = cs
+    bodyCells (Ann.BodyRow _ _ rh rb) = rh <> rb
+    headers = map headerCells headRows
+    rows = concatMap (\(Ann.TableBody _ _ ih rs) ->
+                        map headerCells ih <> map bodyCells rs) bodies
+           <> map headerCells footRows
+    isEmptyCell (Ann.Cell _ _ (Cell _ _ _ _ bs)) = null bs
+    headerGrid = if all (all isEmptyCell) headers
+                    then []
+                    else tableGrid (length specs) headers
+    bodyGrid = tableGrid (length specs) rows
+
+-- | Lay out rows of cells on a grid with the given number of columns,
+-- taking row and column spans into account.
+tableGrid :: Int -> [[Ann.Cell]] -> [[TblEntry]]
+tableGrid numcols rows =
+  [ [ Map.findWithDefault TblEmpty (r, c) grid | c <- [0 .. numcols - 1] ]
+  | r <- [0 .. length rows - 1] ]
+  where
+    -- Map.unions is left-biased, so earlier cells take precedence:
+    grid = Map.unions
+      [ Map.fromList [ ((r + dr, c + dc), entry dr dc)
+                     | dr <- [0 .. rs - 1], dc <- [0 .. cs - 1] ]
+      | (r, row) <- zip [0 :: Int ..] rows
+      , Ann.Cell _ (Ann.ColNumber c) (Cell _ _ (RowSpan rs) (ColSpan cs) bs)
+          <- row
+      , let entry 0 0 = TblCell bs
+            entry 0 _ = TblHSpan
+            entry _ 0 = TblVSpan
+            entry _ _ = TblHSpan ]
+
+-- | The format lines of a tbl table, given the key letter and
+-- modifiers for each column (e.g. @("l", "w(5n)")@), and the header
+-- and body grids.  Header cells are bold.
+tblFormatLines :: [(Text, Text)] -> [[TblEntry]] -> [[TblEntry]] -> [Text]
+tblFormatLines colformats headerGrid bodyGrid =
+  -- Since the last format line applies to all remaining rows, we
+  -- can omit trailing lines that are the same as the one before;
+  -- in particular, a table without spans or header needs only one
+  -- line:
+  case dropRepeats (reverse (map (formatLine True) headerGrid <>
+                             map (formatLine False) bodyGrid)) of
+    []     -> [Text.unwords (map (formatCol False) colformats) <> "."]
+    (l:ls) -> reverse ((l <> ".") : ls)
+  where
+    -- tbl uses one format line per row, the last applying to all
+    -- remaining rows; a row in which a cell starts uses the column
+    -- format, a column spanned from the left 's', and from above '^':
+    formatLine isHeader =
+      Text.unwords . zipWith (formatEntry isHeader) colformats
+    formatEntry isHeader f TblCell{} = formatCol isHeader f
+    formatEntry isHeader f TblEmpty  = formatCol isHeader f
+    formatEntry _ _ TblHSpan         = "s"
+    formatEntry _ _ TblVSpan         = "^"
+    formatCol isHeader (key, mods) =
+      key <> (if isHeader then "b" else "") <> mods
+    dropRepeats (x:y:zs) | x == y = dropRepeats (y:zs)
+    dropRepeats zs = zs
