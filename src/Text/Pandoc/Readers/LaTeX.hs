@@ -36,7 +36,8 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Either (partitionEithers)
 import Skylighting (defaultSyntaxMap)
-import System.FilePath (addExtension, replaceExtension, takeExtension)
+import System.FilePath (addExtension, normalise, replaceExtension,
+                         takeExtension)
 import Text.Collate.Lang (renderLang)
 import Text.Pandoc.Builder as B
 import Text.Pandoc.Class (PandocPure, PandocMonad (..), getResourcePath,
@@ -1090,18 +1091,30 @@ getIncludedToks :: PandocMonad m
                 -> LP m TokStream
 getIncludedToks f = do
   pos <- getPosition
-  containers <- getIncludeFiles <$> getState
-  when (T.pack f `elem` containers) $
+  TokStream _ inputToks <- getInput
+  let fp = normalise f
+      fpText = T.pack fp
+      current = T.pack $ sourceName pos
+      includeChain =
+        case [chain | Tok _ (IncludeEnd chain@(inc:_)) _ <- inputToks,
+                      inc == current] of
+          chain:_ -> chain
+          []      -> [current | not (T.null current)]
+  when (fpText `elem` includeChain) $
     throwError $ PandocParseError $ T.pack $ "Include file loop at " ++ show pos
-  updateState $ addIncludeFile $ T.pack f
-  mbcontents <- readFileFromTexinputs f
+  mbcontents <- readFileFromTexinputs fp
   contents <- case mbcontents of
                    Just s -> return s
                    Nothing -> do
-                     report $ CouldNotLoadIncludeFile (T.pack f) pos
+                     report $ CouldNotLoadIncludeFile fpText pos
                      return ""
-  updateState dropLatestIncludeFile
-  return $ TokStream False $ tokenize (initialPos f) contents
+  -- Included tokens are spliced into the surrounding input, so parser
+  -- state cannot track the include's dynamic extent.  The end marker
+  -- remains in the input until the include has been fully parsed.
+  let endPos = initialPos fp
+  return $ TokStream False $
+    tokenize endPos contents ++
+      [Tok endPos (IncludeEnd (fpText : includeChain)) ""]
 
 insertIncluded :: PandocMonad m
                => FilePath
