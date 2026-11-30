@@ -226,7 +226,7 @@ spaces are trimmed at both ends:
   Hello world!
 \end{twice}
 ^D
-<p>Hello world!<em>Hello world!</em></p>
+<p><span>Hello world!<em>Hello world!</em></span></p>
 ```
 
 §2.12–2.13: `\NewExpandableDocumentCommand`, wrapping

@@ -74,7 +74,7 @@ import Text.Pandoc.Readers.LaTeX.Inline (acronymCommands, refCommands,
                                          listingsLanguage)
 import Text.Pandoc.Shared
 import Text.Pandoc.Walk
-import Data.List.NonEmpty (nonEmpty)
+import Data.List.NonEmpty (nonEmpty, NonEmpty((:|)))
 
 -- for debugging:
 -- import Text.Pandoc.Extensions (getDefaultExtensions)
@@ -1153,29 +1153,52 @@ section (ident, classes, kvs) lvl = do
   attr' <- registerHeader (lab, classes, kvs) contents
   return $ headerWith attr' lvl contents
 
--- | \begingroup and \endgroup are handled by 'grouped' (see 'bgroup'
--- and 'egroup'), so they must not be skipped as unknown commands:
--- otherwise a skipped \begingroup leaves its \endgroup to close an
--- enclosing group.
+-- | \begingroup, \endgroup, \bgroup and \egroup are handled by
+-- 'grouped' (see 'bgroup' and 'egroup'), so they must not be skipped
+-- as unknown commands: otherwise a skipped \begingroup or \bgroup
+-- leaves its \endgroup or \egroup to close an enclosing group.
+-- (Environments defined with \newenvironment are wrapped in
+-- \bgroup ... \egroup.)
 isGroupDelimiter :: Text -> Bool
-isGroupDelimiter name = name == "begingroup" || name == "endgroup"
+isGroupDelimiter name = isGroupOpener name || isGroupCloser name
 
--- | Fail if the next token is a \begingroup with no matching \endgroup
--- in the rest of the input.  Without this check, 'grouped' would parse
--- the rest of the document once for every unclosed \begingroup, and
--- again for each one nested in it.
+isGroupOpener :: Text -> Bool
+isGroupOpener name = name == "begingroup" || name == "bgroup"
+
+isGroupCloser :: Text -> Bool
+isGroupCloser name = name == "endgroup" || name == "egroup"
+
+-- | Fail if the next token is a \begingroup or \bgroup with no
+-- matching \endgroup or \egroup in the rest of the input.  Without
+-- this check, 'grouped' would parse the rest of the document once for
+-- every unclosed group, and again for each one nested in it.
+-- Since the rest of the input has not been macro-expanded yet, the
+-- \begin{name} and \end{name} of an environment defined with
+-- \newenvironment (which expand to a \bgroup and an \egroup) count as
+-- group delimiters too.
 closedGroupAhead :: PandocMonad m => LP m ()
 closedGroupAhead = do
   TokStream _ toks <- getInput
+  (macros :| _) <- sMacros <$> getState
+  let isMacroEnv name = M.member name macros &&
+                        M.member ("end" <> name) macros
+  let closes :: Int -> [Tok] -> Bool
+      closes 0 _  = True
+      closes _ [] = False
+      closes n (Tok _ (CtrlSeq name) _ : ts)
+        | isGroupOpener name = closes (n + 1) ts
+        | isGroupCloser name = closes (n - 1) ts
+      closes n (Tok _ (CtrlSeq "begin") _ : Tok _ Symbol "{" :
+                  Tok _ Word name : Tok _ Symbol "}" : ts)
+        | isMacroEnv name = closes (n + 1) ts
+      closes n (Tok _ (CtrlSeq "end") _ : Tok _ Symbol "{" :
+                  Tok _ Word name : Tok _ Symbol "}" : ts)
+        | isMacroEnv name = closes (n - 1) ts
+      closes n (_ : ts) = closes n ts
   case toks of
-    Tok _ (CtrlSeq "begingroup") _ : rest -> guard $ closes (1 :: Int) rest
-    _                                    -> pure ()
- where
-  closes 0 _  = True
-  closes _ [] = False
-  closes n (Tok _ (CtrlSeq "begingroup") _ : ts) = closes (n + 1) ts
-  closes n (Tok _ (CtrlSeq "endgroup") _ : ts)   = closes (n - 1) ts
-  closes n (_ : ts) = closes n ts
+    Tok _ (CtrlSeq name) _ : rest
+      | isGroupOpener name -> guard $ closes 1 rest
+    _                      -> pure ()
 
 -- | Skip a group delimiter that 'grouped' could not pair, as TeX
 -- would report an error but go on.
