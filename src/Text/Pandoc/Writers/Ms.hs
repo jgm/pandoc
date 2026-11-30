@@ -451,6 +451,9 @@ inlineToMs opts (Code attr str) = do
 inlineToMs opts (Str str) = do
   let shim = case T.uncons str of
                   Just ('.',_) -> afterBreak "\\&"
+                  -- T} at the beginning of a line would end a text
+                  -- block in a table:
+                  _ | "T}" `T.isPrefixOf` str -> afterBreak "\\&"
                   _            -> empty
   smallcaps <- gets stSmallCaps
   if smallcaps
