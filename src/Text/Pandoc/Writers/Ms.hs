@@ -48,6 +48,7 @@ import Text.Pandoc.Writers.Math
 import Text.Pandoc.Writers.Shared
 import Text.Pandoc.Writers.Roff
 import Text.Pandoc.Writers.Markdown (writePlain)
+import Text.Pandoc.Walk (walk)
 import Text.Printf (printf)
 import Text.TeXMath (writeEqn)
 import qualified Data.Text.Encoding as TE
@@ -373,7 +374,7 @@ definitionListItemToMs :: PandocMonad m
                        -> MS m (Doc Text)
 definitionListItemToMs opts (label, defs) = do
   labelText <- withFontFeature 'B' $
-                 inlineListToMs' opts $ map breakToSpace label
+                 inlineListToMs' opts $ singleLine label
   contents <- if null defs
                  then return empty
                  else liftM vcat $ forM defs $ \blocks -> do
@@ -588,6 +589,19 @@ breakToSpace :: Inline -> Inline
 breakToSpace SoftBreak = Space
 breakToSpace LineBreak = Space
 breakToSpace x         = x
+
+-- | Simplify inlines for a context where the output must be a
+-- single line, such as the tag of an @.IP@: links and images are
+-- replaced by their text, since they may be rendered using requests
+-- on separate lines, display math by inline math, and line breaks
+-- by spaces.
+singleLine :: [Inline] -> [Inline]
+singleLine = walk go
+  where
+    go (Link _ txt _)       = Span nullAttr txt
+    go (Image _ alt _)      = Span nullAttr alt
+    go (Math DisplayMath m) = Math InlineMath m
+    go x                    = breakToSpace x
 
 -- Highlighting
 
