@@ -567,7 +567,8 @@ handleNotes opts fallback = do
      then return fallback
      else do
        modify $ \st -> st{ stNotes = [] }
-       vcat <$> mapM (handleNote opts) notes
+       -- stNotes is in reverse order:
+       vcat <$> mapM (handleNote opts) (reverse notes)
 
 handleNote :: PandocMonad m => WriterOptions -> Note -> MS m (Doc Text)
 handleNote opts bs = do
