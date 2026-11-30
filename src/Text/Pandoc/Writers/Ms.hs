@@ -185,7 +185,13 @@ blockToMs opts (Header level (ident,classes,_) inlines) = do
   modify $ \st -> st{ stInHeader = True }
   let inlines' = map breakToSpace inlines
   contents <- inlineListToMs' opts inlines'
-  plainContents <- inlinesToPlain inlines'
+  -- the TOC entry and PDF bookmark must be on a single line, and
+  -- shouldn't include notes:
+  let tocInlines = singleLine $ walk removeNote inlines
+      removeNote (Note _) = Span nullAttr []
+      removeNote x        = x
+  tocContents <- inlineListToMs opts tocInlines
+  plainContents <- inlinesToPlain tocInlines
   modify $ \st -> st{ stInHeader = False }
   let (heading, secnum) = if writerNumberSections opts &&
                               "unnumbered" `notElem` classes
@@ -218,7 +224,7 @@ blockToMs opts (Header level (ident,classes,_) inlines) = do
                              (if T.null secnum
                                  then empty
                                  else literal secnum <> literal "\\~\\~")
-                              <> contents))
+                              <> tocContents))
                          $$ literal ".XE"
                     else empty
   modify $ \st -> st{ stFirstPara = True }
