@@ -21,7 +21,7 @@ TODO:
 
 module Text.Pandoc.Writers.Ms ( writeMs ) where
 import Control.Monad.State.Strict
-    ( gets, modify, evalStateT )
+    ( gets, modify, evalStateT, runState, State )
 import Control.Monad ( MonadPlus(mplus), liftM, unless, forM )
 import Data.Containers.ListUtils (nubOrd)
 import Data.Char (isAscii, isLower, isUpper, ord)
@@ -48,7 +48,7 @@ import Text.Pandoc.Writers.Math
 import Text.Pandoc.Writers.Shared
 import Text.Pandoc.Writers.Roff
 import Text.Pandoc.Writers.Markdown (writePlain)
-import Text.Pandoc.Walk (walk)
+import Text.Pandoc.Walk (walk, walkM)
 import Text.Printf (printf)
 import Text.TeXMath (writeEqn)
 import qualified Data.Text.Encoding as TE
@@ -373,8 +373,22 @@ definitionListItemToMs :: PandocMonad m
                        -> ([Inline],[[Block]])
                        -> MS m (Doc Text)
 definitionListItemToMs opts (label, defs) = do
-  labelText <- withFontFeature 'B' $
-                 inlineListToMs' opts $ singleLine label
+  -- Notes can't go directly in the .IP tag: the .FS ... .FE would
+  -- end up inside it, and the note mark \** would be interpolated
+  -- (and so incremented) more than once.  So we format each mark in
+  -- a box before the .IP, use the box in the tag, and output the
+  -- notes later, with the definition.
+  let (label', labelNotes) = extractNotes (singleLine label)
+  labelText <- withFontFeature 'B' $ inlineListToMs' opts label'
+  modify $ \st -> st{ stNotes = reverse labelNotes <> stNotes st }
+  let markBox i = vcat
+        [ literal (".box " <> noteMarkBox i)
+        , ".ev " <> literal (noteMarkBox i) -- so the indent is 0
+        , "\\**"
+        , ".br"
+        , ".ev"
+        , ".box"
+        , literal (".chop " <> noteMarkBox i) ]
   contents <- if null defs
                  then return empty
                  else liftM vcat $ forM defs $ \blocks -> do
@@ -387,8 +401,27 @@ definitionListItemToMs opts (label, defs) = do
                                   mapM (\item -> blockToMs opts item) rest
                         first' <- blockToMs opts first
                         return $ first' $$ literal ".RS 3" $$ rest' $$ literal ".RE"
-  return $ nowrap (literal ".IP " <> doubleQuotes labelText <> " 3") $$
+  return $ vcat (zipWith (\i _ -> markBox i) [1..] labelNotes) $$
+           nowrap (literal ".IP " <> doubleQuotes labelText <> " 3") $$
            contents
+
+-- | Name of the box used for the mark of the nth note in a
+-- definition list term.
+noteMarkBox :: Int -> Text
+noteMarkBox i = "pandoc*fn" <> tshow i
+
+-- | Replace notes with references to the boxes containing their
+-- marks (see 'definitionListItemToMs'), returning the notes in order.
+extractNotes :: [Inline] -> ([Inline], [Note])
+extractNotes ils = (ils', reverse notes)
+  where
+    (ils', notes) = runState (walkM go ils) []
+    go :: Inline -> State [Note] Inline
+    go (Note bs) = do
+      modify (bs :)
+      n <- gets length
+      return $ RawInline (Format "ms") ("\\*[" <> noteMarkBox n <> "]")
+    go x = return x
 
 -- | Convert list of Pandoc block elements to ms.
 blockListToMs :: PandocMonad m
