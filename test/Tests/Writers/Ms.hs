@@ -19,7 +19,7 @@ tests = [ testGroup "code blocks"
               =?> unlines
               [ ".IP"
               , ".nf"
-              , "\\f[C]"
+              , "\\f[CR]"
               , "hello"
               , "\\f[]"
               , ".fi"]
@@ -28,7 +28,7 @@ tests = [ testGroup "code blocks"
               =?> unlines
               [ ".IP"
               , ".nf"
-              , "\\f[C]"
+              , "\\f[CR]"
               , "\\&. hello"
               , "\\f[]"
               , ".fi"]

@@ -239,7 +239,7 @@ blockToMs opts (CodeBlock attr str) = do
   return $
     literal ".IP" $$
     literal ".nf" $$
-    literal "\\f[C]" $$
+    literal "\\f[CR]" $$
     ((case T.uncons str of
       Just ('.',_) -> literal "\\&"
       _            -> mempty) <> hlCode) $$
@@ -699,7 +699,7 @@ toMacro sty toktype =
                           ['I' | tokItalic] <> "]"
                      else empty
         resetfont = if tokBold || tokItalic
-                       then literal "\\\\f[C]"
+                       then literal "\\\\f[CR]"
                        else empty
         tokSty = Map.lookup toktype (tokenStyles sty)
         tokCol = (tokSty >>= tokenColor) `mplus` defaultColor sty

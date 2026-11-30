@@ -163,7 +163,7 @@ It is pretty short.
 Code in a block quote:
 .IP
 .nf
-\f[C]
+\f[CR]
 sub status {
     print \(dqworking\(dq;
 }
@@ -199,7 +199,7 @@ Code Blocks
 Code:
 .IP
 .nf
-\f[C]
+\f[CR]
 ---- (should be four hyphens)
 
 sub status {
@@ -213,7 +213,7 @@ this code block is indented by one tab
 And:
 .IP
 .nf
-\f[C]
+\f[CR]
     this code block is indented by two tabs
 
 These should not be escaped:  \(rs$ \(rs\(rs \(rs> \(rs[ \(rs{
@@ -500,7 +500,7 @@ orange fruit
 .RS 3
 .IP
 .nf
-\f[C]
+\f[CR]
 { orange code block }
 \f[]
 .fi
@@ -582,7 +582,7 @@ foo
 This should be a code block, though:
 .IP
 .nf
-\f[C]
+\f[CR]
 <div>
     foo
 </div>
@@ -592,7 +592,7 @@ This should be a code block, though:
 As should this:
 .IP
 .nf
-\f[C]
+\f[CR]
 <div>foo</div>
 \f[]
 .fi
@@ -607,7 +607,7 @@ Multiline:
 Code block:
 .IP
 .nf
-\f[C]
+\f[CR]
 <!-- Comment -->
 \f[]
 .fi
@@ -617,7 +617,7 @@ Just plain comment, with trailing spaces on the line:
 Code:
 .IP
 .nf
-\f[C]
+\f[CR]
 <hr />
 \f[]
 .fi
@@ -871,7 +871,7 @@ Indented \c
 This should [not][] be a link.
 .IP
 .nf
-\f[C]
+\f[CR]
 [not]: /url
 \f[]
 .fi
@@ -943,7 +943,7 @@ Blockquoted: \c
 Auto-links should not occur here: \f[CR]<http://example.com/>\f[R]
 .IP
 .nf
-\f[C]
+\f[CR]
 or here: <http://example.com/>
 \f[]
 .fi
@@ -983,7 +983,7 @@ Subsequent blocks are indented to show that they belong to the footnote (as with
 list items).
 .IP
 .nf
-\f[C]
+\f[CR]
   { <code> }
 \f[]
 .fi

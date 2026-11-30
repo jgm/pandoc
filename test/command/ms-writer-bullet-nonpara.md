@@ -11,7 +11,7 @@ A bullet list item that doesn't start with a paragraph:
 .RS 3
 .IP
 .nf
-\f[C]
+\f[CR]
 code
 \f[]
 .fi
