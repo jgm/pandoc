@@ -1111,13 +1111,14 @@ handlePn toks = do
   let listType = case mbNumberStyle of
                    Nothing -> Bullet
                    Just numStyle -> Ordered (start, numStyle, Period)
-  -- Don't clobber a type already registered via a real \listtable.
-  -- \pn is a paragraph property that stays in effect (auto-numbering or
-  -- bulleting every paragraph) until reset by \pard, so flag it so that
-  -- each following paragraph becomes its own list item.
+  -- Legacy writers can pair a generic \listtable entry with a more
+  -- specific \pn destination.  Prefer the type in \pn, which stays in
+  -- effect (auto-numbering or bulleting every paragraph) until reset by
+  -- \pard, and flag it so that each following paragraph becomes its own
+  -- list item.
   updateState $ \s ->
     s{ sListOverrideTable =
-         IntMap.insertWith (\new old -> IntMap.union old new) ls
+         IntMap.insertWith IntMap.union ls
            (IntMap.singleton lvl listType)
            (sListOverrideTable s)
      , sPnActive = True }

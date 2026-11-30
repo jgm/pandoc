@@ -1,0 +1,8 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ BulletList
+      [ [ Para [ Str "Bulleted" ] ]
+      , [ Para [ Str "List" ] ]
+      , [ Para [ Str "Items" ] ]
+      ]
+  ]
