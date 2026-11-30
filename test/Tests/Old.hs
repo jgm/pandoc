@@ -214,6 +214,10 @@ tests pandocPath =
     ]
   , testGroup "typst"
     [ testGroup "writer" $ writerTests' "typst" ++ extWriterTests' "typst"
+    , test pandocPath "task lists"
+        ["-r", "native", "-w", "typst", "--columns=80",
+         "--variable", "pandoc-version="]
+        "typst-task-list.native" "typst-task-list.typst"
     , testGroup "reader"
        [ test' "typst-reader" ["-r", "typst", "-w", "native", "-s"]
           "typst-reader.typ" "typst-reader.native"
