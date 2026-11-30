@@ -5,6 +5,7 @@ Demonstration of simple table syntax.
 .na
 .TS
 delim(@@) tab(	);
+rb lb cb lb
 r l c l.
 T{
 Right
@@ -51,6 +52,7 @@ Simple table without caption:
 .na
 .TS
 delim(@@) tab(	);
+rb lb cb lb
 r l c l.
 T{
 Right
@@ -98,6 +100,7 @@ Demonstration of simple table syntax.
 .na
 .TS
 delim(@@) tab(	);
+rb lb cb lb
 r l c l.
 T{
 Right
@@ -146,6 +149,7 @@ Here\(cqs the caption. It may span multiple lines.
 .nr LLold \n[LL]
 .TS
 delim(@@) tab(	);
+cbw(10.5n) lbw(9.6n) rbw(11.4n) lbw(24.5n)
 cw(10.5n) lw(9.6n) rw(11.4n) lw(24.5n).
 T{
 Centered Header
@@ -194,6 +198,7 @@ Multiline table without caption:
 .nr LLold \n[LL]
 .TS
 delim(@@) tab(	);
+cbw(10.5n) lbw(9.6n) rbw(11.4n) lbw(24.5n)
 cw(10.5n) lw(9.6n) rw(11.4n) lw(24.5n).
 T{
 Centered Header

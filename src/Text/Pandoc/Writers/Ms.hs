@@ -264,19 +264,28 @@ blockToMs opts (Table _ blkCapt specs thead tbody tfoot) =
   let isSimple = all (== 0) widths
   let totalWidth = 70
   -- 78n default width - 8n indent = 70n
-  let coldescriptions = literal $ T.unwords
+  let hasHeader = not (all null headers)
+  -- header cells are bold, so the header row gets its own format line:
+  let formatLine isHeader = T.unwords
                         (zipWith (\align width -> aligncode align <>
+                                    (if isHeader then "b" else "") <>
                                     if width == 0
                                        then ""
                                        else T.pack $
                                               printf "w(%0.1fn)"
                                               (totalWidth * width))
-                        alignments widths) <> "."
+                        alignments widths)
+  let coldescriptions = vcat $ map literal $
+                        [formatLine True | hasHeader] <>
+                        [formatLine False <> "."]
+  -- font changes in header cells need to keep bold:
+  modify $ \st -> st{ stInHeader = True }
   colheadings <- mapM (blockListToMs opts) headers
+  modify $ \st -> st{ stInHeader = False }
   let makeRow cols = literal "T{" $$
                      vcat (intersperse (literal "T}\tT{") cols) $$
                      literal "T}"
-  let colheadings' = if all null headers
+  let colheadings' = if not hasHeader
                         then empty
                         else makeRow colheadings $$ char '_'
   body <- mapM (\row -> do
