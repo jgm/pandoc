@@ -253,8 +253,10 @@ blockToMs opts (BlockQuote blocks) = do
   contents <- blockListToMs opts blocks
   setFirstPara
   return $ literal ".QS" $$ contents $$ literal ".QE"
-blockToMs opts (Table _ blkCapt specs thead tbody tfoot) =
-  let (caption, alignments, widths, headers, rows) = toLegacyTable blkCapt specs thead tbody tfoot
+blockToMs opts (Table attr blkCapt specs thead tbody tfoot) =
+  let (caption, alignments, widths, _, _) =
+        toLegacyTable blkCapt specs thead tbody tfoot
+      (headerGrid, bodyGrid) = tblGrids attr blkCapt specs thead tbody tfoot
       aligncode AlignLeft    = "l"
       aligncode AlignRight   = "r"
       aligncode AlignCenter  = "c"
@@ -264,39 +266,50 @@ blockToMs opts (Table _ blkCapt specs thead tbody tfoot) =
   let isSimple = all (== 0) widths
   let totalWidth = 70
   -- 78n default width - 8n indent = 70n
-  let hasHeader = not (all null headers)
-  -- header cells are bold, so the header row gets its own format line:
-  let formatLine isHeader = T.unwords
-                        (zipWith (\align width -> aligncode align <>
-                                    (if isHeader then "b" else "") <>
-                                    if width == 0
-                                       then ""
-                                       else T.pack $
-                                              printf "w(%0.1fn)"
-                                              (totalWidth * width))
-                        alignments widths)
+  let colformats = zip (map aligncode alignments)
+                       (map (\width -> if width == 0
+                                          then ""
+                                          else T.pack $ printf "w(%0.1fn)"
+                                                 (totalWidth * width))
+                            widths)
   let coldescriptions = vcat $ map literal $
-                        [formatLine True | hasHeader] <>
-                        [formatLine False <> "."]
+                        tblFormatLines colformats headerGrid bodyGrid
+  -- In the data, a column spanned from the left has no entry, and
+  -- a column spanned from above has an empty entry.  In body cells,
+  -- if the table has column widths, we set the line length to the
+  -- width of the cell, i.e. of the columns it spans.
+  let entriesToMs _ [] = pure []
+      entriesToMs isHeader ((w, TblCell bs) : rest) = do
+        let spanned = takeWhile (isHSpan . snd) rest
+        d <- cellToMs isHeader (w + sum (map fst spanned)) bs
+        (Just d :) <$> entriesToMs isHeader rest
+      entriesToMs isHeader ((w, TblEmpty) : rest) = do
+        d <- cellToMs isHeader w []
+        (Just d :) <$> entriesToMs isHeader rest
+      entriesToMs isHeader ((_, TblVSpan) : rest) =
+        (Just empty :) <$> entriesToMs isHeader rest
+      entriesToMs isHeader ((_, TblHSpan) : rest) =
+        (Nothing :) <$> entriesToMs isHeader rest
+      isHSpan TblHSpan = True
+      isHSpan _        = False
+      cellToMs isHeader w bs =
+        (\d -> literal "T{" $$ d $$ literal "T}") .
+        (if isSimple || isHeader
+            then id
+            else (literal (".nr LL " <>
+                   T.pack (printf "%0.1fn" (w * totalWidth))) $$)) <$>
+        blockListToMs opts bs
+  let rowToMs isHeader entries =
+        hcat . intersperse (char '\t') . catMaybes <$>
+          entriesToMs isHeader (zip widths entries)
   -- font changes in header cells need to keep bold:
   modify $ \st -> st{ stInHeader = True }
-  colheadings <- mapM (blockListToMs opts) headers
+  colheadings <- mapM (rowToMs True) headerGrid
   modify $ \st -> st{ stInHeader = False }
-  let makeRow cols = literal "T{" $$
-                     vcat (intersperse (literal "T}\tT{") cols) $$
-                     literal "T}"
-  let colheadings' = if not hasHeader
+  let colheadings' = if null colheadings
                         then empty
-                        else makeRow colheadings $$ char '_'
-  body <- mapM (\row -> do
-                         cols <- mapM (\(cell, w) ->
-                                   (if isSimple
-                                       then id
-                                       else (literal (".nr LL " <>
-                                              T.pack (printf "%0.1fn"
-                                                (w * totalWidth))) $$)) <$>
-                                   blockListToMs opts cell) (zip row widths)
-                         return $ makeRow cols) rows
+                        else vcat colheadings $$ char '_'
+  body <- mapM (rowToMs False) bodyGrid
   setFirstPara
   return $ literal ".PP" $$ caption' $$
            literal ".na" $$ -- we don't want justification in table cells
