@@ -318,6 +318,14 @@ tests = [ testGroup "document"
             "docx/task_list.docx"
             "docx/task_list.native"
           , testCompare
+            "text box in a table cell (#12141)"
+            "docx/textbox_table.docx"
+            "docx/textbox_table.native"
+          , testCompare
+            "VML text box in a table cell (#12141)"
+            "docx/textbox_table_vml.docx"
+            "docx/textbox_table.native"
+          , testCompare
             "custom defined lists in styles"
             "docx/german_styled_lists.docx"
             "docx/german_styled_lists.native"
