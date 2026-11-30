@@ -158,6 +158,16 @@ tests =
       , "h3" =: header 3 "heading 3" =?> "[u]heading 3[/u]"
       , "h4" =: header 4 "heading 4" =?> "heading 4"
       , "h5" =: header 5 "heading 5" =?> "heading 5"
+      , "line block preserves blank lines"
+          =: lineBlock
+            [ "line 1"
+            , mempty
+            , "line 3"
+            , mempty
+            , mempty
+            , "line 6"
+            ]
+          =?> "line 1\n\nline 3\n\n\nline 6"
       ]
   , testGroup
       "steam"

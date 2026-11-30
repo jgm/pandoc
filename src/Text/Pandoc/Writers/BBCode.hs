@@ -58,6 +58,7 @@ import Control.Monad.State (MonadState (..), StateT, evalStateT, gets, modify)
 import Data.Default (Default (..))
 import Data.Either (isRight)
 import Data.Foldable (toList)
+import Data.List (intersperse)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust)
@@ -907,7 +908,9 @@ renderHorizontalRuleHR :: (PandocMonad m) => RR m (Doc Text)
 renderHorizontalRuleHR = pure "[hr]"
 
 renderLineBlockDefault :: (PandocMonad m) => [[Inline]] -> RR m (Doc Text)
-renderLineBlockDefault inliness = vcat <$> mapM inlineListToBBCode inliness
+renderLineBlockDefault inliness = do
+  lines' <- mapM inlineListToBBCode inliness
+  pure $ nowrap $ mconcat $ intersperse (literal "\n") lines'
 
 renderParaDefault :: (PandocMonad m) => [Inline] -> RR m (Doc Text)
 renderParaDefault inlines = inlineListToBBCode inlines
