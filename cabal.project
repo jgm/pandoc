@@ -10,7 +10,7 @@ constraints: skylighting-format-blaze-html >= 0.1.2.2,
 source-repository-package
   type: git
   location: https://github.com/jgm/texmath.git
-  tag: dd46bfa8b80d06f0d1b434aac389b15681946512
+  tag: 3e67f7f686ab2f8056ad52820d0a9bbca2d62f88
 
 source-repository-package
   type: git
