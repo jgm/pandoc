@@ -501,7 +501,11 @@ compactifyTable x = if isSimpleTable x
   isSimpleCell [Para _] = All True
   isSimpleCell [Plain _] = All True
   isSimpleCell _ = All False
-  isSimpleTable = getAll . query isSimpleCell
+  -- check only lists inside tables, not a list containing a table:
+  isSimpleTable = getAll . query isSimpleTableBlock
+  isSimpleTableBlock :: Block -> All
+  isSimpleTableBlock b@Table{} = query isSimpleCell b
+  isSimpleTableBlock _ = All True
   -- walk descends into the notes, so we need to fix them back up:
   fixNotes (Note [Plain ils]) = Note [Para ils]
   fixNotes i = i
