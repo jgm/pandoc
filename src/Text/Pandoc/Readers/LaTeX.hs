@@ -995,7 +995,9 @@ preamble = mconcat <$> many preambleBlock
                      <|> macroDef (rawBlock "latex")
                      <|> filecontents
                      <|> (mempty <$ blockCommand)
-                     <|> (mempty <$ braced)
+                     -- a group left open runs on into the document,
+                     -- so its opening brace is skipped like any token
+                     <|> (mempty <$ try braced)
                      <|> (do notFollowedBy (begin_ "document")
                              anyTok
                              return mempty)
@@ -1797,10 +1799,19 @@ block = do
                                <|> blockCommand
             _                 -> mzero)
           <|> paragraph
-          <|> (closedGroupAhead *> grouped block)
+          <|> (closedGroupAhead *> groupedBlocks)
           <|> unmatchedGroupDelimiter
   trace (T.take 60 $ tshow $ B.toList res)
   return res
 
 blocks :: PandocMonad m => LP m Blocks
 blocks = mconcat <$> many block
+
+-- | A group read as blocks.  A group still open at @\\end{document}@
+-- is closed there, as TeX does (with only a warning).
+groupedBlocks :: PandocMonad m => LP m Blocks
+groupedBlocks = try $ do
+  bgroup
+  mconcat <$> manyTill block (void egroup <|> endOfDocument)
+ where
+  endOfDocument = lookAhead (end_ "document") *> popGroupMacros

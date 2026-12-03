@@ -69,6 +69,7 @@ module Text.Pandoc.Readers.LaTeX.Parsing
   , primEscape
   , bgroup
   , egroup
+  , popGroupMacros
   , grouped
   , braced
   , braced'
@@ -1464,10 +1465,13 @@ bgroup = try $ do
 egroup :: PandocMonad m => LP m Tok
 egroup = do
   t <- symbol '}' <|> controlSeq "egroup" <|> controlSeq "endgroup"
-  -- remove the group's macro table from the stack
-  updateState $ \s -> s{ sMacros = fromMaybe (sMacros s) $
-      NonEmpty.nonEmpty (NonEmpty.tail (sMacros s)) }
+  popGroupMacros
   return t
+
+-- | Remove the innermost group's macro table from the stack.
+popGroupMacros :: PandocMonad m => LP m ()
+popGroupMacros = updateState $ \s -> s{ sMacros = fromMaybe (sMacros s) $
+  NonEmpty.nonEmpty (NonEmpty.tail (sMacros s)) }
 
 grouped :: (PandocMonad m,  Monoid a) => LP m a -> LP m a
 grouped parser = try $ do
@@ -1886,8 +1890,9 @@ getRawCommand name txt = do
                skipopts
                option "" (try dimenarg)
                -- we don't know how many arguments the command takes,
-               -- so don't swallow a group on the next line:
-               void $ many bracedNoSp
+               -- so don't swallow a group on the next line, or one
+               -- that is never closed:
+               void $ many (try bracedNoSp)
   return $ txt <> untokenize rawargs
 
 isPreTok :: Tok -> Bool
