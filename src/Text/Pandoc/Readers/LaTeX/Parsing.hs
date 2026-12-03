@@ -1871,7 +1871,9 @@ getRawCommand name txt = do
                 void (satisfyTok isPreTok) -- see #7531
            _ | isFontSizeCommand name -> return ()
              | name `elem` ["hfil", "hfill", "vfil", "vfill",
-                            "hfilneg", "vfilneg"] -> return ()
+                            "hfilneg", "vfilneg",
+                            "noindent", "newpage", "clearpage"] -> return ()
+             | name == "pagebreak" -> skipopts
              | name `elem` ["hskip", "vskip", "mskip"] -> do
                  skiparg
                  skipMany $ try $ do
