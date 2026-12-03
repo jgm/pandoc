@@ -10,12 +10,12 @@ constraints: skylighting-format-blaze-html >= 0.1.2.2,
 source-repository-package
   type: git
   location: https://github.com/jgm/pandoc-types.git
-  tag: f4cc53e15c28746aa38bf87eda85a56034b190f9
+  tag: 795700acf18687d5a970045168134b7d994d83a5
 
 source-repository-package
   type: git
   location: https://github.com/pandoc/pandoc-lua-marshal.git
-  tag: 59b4358598f2a5aa2d914d060ad665ca0dca8a96
+  tag: e191efd22f33bc57b8a2ab5831b95987fcce3a6f
 
 source-repository-package
   type: git

@@ -19,7 +19,7 @@ old implementation (with @ribbonsPerLine = 1.2@).
 module Text.Pandoc.Writers.Native ( writeNative )
 where
 import Data.List (intersperse)
-import qualified Data.HashMap.Strict.InsOrd as OM
+import qualified Text.Pandoc.MetaFields as MF
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
@@ -120,9 +120,9 @@ showV x = V (not ("-" `T.isPrefixOf` t)) (dtext t)
 enumV :: Show a => a -> V
 enumV = V True . dtext . T.pack . show
 
-omapV :: (a -> V) -> OM.InsOrdHashMap Text a -> V
+omapV :: (a -> V) -> MetaFields a -> V
 omapV f m = con "fromList"
-  [listV (\(k, v) -> tupleV [showV k, f v]) (OM.toList m)]
+  [listV (\(k, v) -> tupleV [showV k, f v]) (MF.toList m)]
 
 --
 -- Conversion of the Pandoc AST

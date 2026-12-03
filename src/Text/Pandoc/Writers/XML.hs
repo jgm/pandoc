@@ -16,7 +16,7 @@
 -- Conversion of 'Pandoc' documents to (pandoc specific) xml markup.
 module Text.Pandoc.Writers.XML (writeXML) where
 
-import qualified Data.HashMap.Strict.InsOrd as OM
+import qualified Text.Pandoc.MetaFields as MF
 import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
 import Data.Version (versionBranch)
@@ -140,10 +140,10 @@ isInlineTag t =
         || t == tgNameCitationSuffix
         || t == tgNameShortCaption
 
-metaMapToXML :: OM.InsOrdHashMap T.Text MetaValue -> T.Text -> [Content]
+metaMapToXML :: MetaFields MetaValue -> T.Text -> [Content]
 metaMapToXML mmap tag = asContents $ elementWithContents tag entries
   where
-    entries = concatMap to_entry $ OM.toList mmap
+    entries = concatMap to_entry $ MF.toList mmap
     to_entry :: (T.Text, MetaValue) -> [Content]
     to_entry (text, metavalue) = asContents with_key
       where

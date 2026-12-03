@@ -27,6 +27,7 @@ import qualified Data.ByteString.Lazy.Char8 as B8
 import Data.Char (isAlphaNum, isAscii, isDigit)
 import Data.List (isPrefixOf)
 import qualified Data.HashMap.Strict.InsOrd as OM
+import qualified Text.Pandoc.MetaFields as MF
 import Data.Maybe (fromMaybe, isNothing, mapMaybe, isJust, catMaybes)
 import qualified Data.Set as Set
 import qualified Data.Text as T
@@ -301,42 +302,42 @@ getIdentifier :: Meta -> [Identifier]
 getIdentifier meta = getList "identifier" meta handleMetaValue
   where handleMetaValue (MetaMap m) =
            Identifier{ identifierText = maybe "" metaValueToString
-                                        $ OM.lookup "text" m
+                                        $ MF.lookup "text" m
                      , identifierScheme = metaValueToString <$>
-                                          OM.lookup "scheme" m }
+                                          MF.lookup "scheme" m }
         handleMetaValue mv = Identifier (metaValueToString mv) Nothing
 
 getTitle :: Meta -> [Title]
 getTitle meta = getList "title" meta handleMetaValue
   where handleMetaValue (MetaMap m) =
-           Title{ titleText = maybe "" metaValueToString $ OM.lookup "text" m
-                , titleFileAs = metaValueToString <$> OM.lookup "file-as" m
-                , titleType = metaValueToString <$> OM.lookup "type" m }
+           Title{ titleText = maybe "" metaValueToString $ MF.lookup "text" m
+                , titleFileAs = metaValueToString <$> MF.lookup "file-as" m
+                , titleType = metaValueToString <$> MF.lookup "type" m }
         handleMetaValue mv = Title (metaValueToString mv) Nothing Nothing
 
 getCreator :: T.Text -> Meta -> [Creator]
 getCreator s meta = getList s meta handleMetaValue
   where handleMetaValue (MetaMap m) =
-           Creator{ creatorText = maybe "" metaValueToString $ OM.lookup "text" m
-                  , creatorFileAs = metaValueToString <$> OM.lookup "file-as" m
-                  , creatorRole = metaValueToString <$> OM.lookup "role" m }
+           Creator{ creatorText = maybe "" metaValueToString $ MF.lookup "text" m
+                  , creatorFileAs = metaValueToString <$> MF.lookup "file-as" m
+                  , creatorRole = metaValueToString <$> MF.lookup "role" m }
         handleMetaValue mv = Creator (metaValueToString mv) Nothing Nothing
 
 getDate :: T.Text -> Meta -> [Date]
 getDate s meta = getList s meta handleMetaValue
   where handleMetaValue (MetaMap m) =
            Date{ dateText = fromMaybe "" $
-                   OM.lookup "text" m >>= normalizeDate' . metaValueToString
-               , dateEvent = metaValueToString <$> OM.lookup "event" m }
+                   MF.lookup "text" m >>= normalizeDate' . metaValueToString
+               , dateEvent = metaValueToString <$> MF.lookup "event" m }
         handleMetaValue mv = Date { dateText = fromMaybe "" $ normalizeDate' $ metaValueToString mv
                                   , dateEvent = Nothing }
 
 getSubject :: T.Text -> Meta -> [Subject]
 getSubject s meta = getList s meta handleMetaValue
   where handleMetaValue (MetaMap m) =
-           Subject{ subjectText = maybe "" metaValueToString $ OM.lookup "text" m
-                  , subjectAuthority = metaValueToString <$> OM.lookup "authority" m
-                  , subjectTerm = metaValueToString <$> OM.lookup "term" m }
+           Subject{ subjectText = maybe "" metaValueToString $ MF.lookup "text" m
+                  , subjectAuthority = metaValueToString <$> MF.lookup "authority" m
+                  , subjectTerm = metaValueToString <$> MF.lookup "term" m }
         handleMetaValue mv = Subject (metaValueToString mv) Nothing Nothing
 
 metadataFromMeta :: WriterOptions -> Meta -> EPUBMetadata
@@ -405,11 +406,11 @@ metadataFromMeta opts meta = EPUBMetadata{
                               _          -> Nothing
         ibooksFields = case lookupMeta "ibooks" meta of
                             Just (MetaMap mp)
-                               -> OM.toList $ fmap metaValueToString mp
+                               -> MF.toList $ fmap metaValueToString mp
                             _  -> []
         calibreFields = case lookupMeta "calibre" meta of
                             Just (MetaMap mp)
-                               -> OM.toList $ fmap metaValueToString mp
+                               -> MF.toList $ fmap metaValueToString mp
                             _  -> []
         accessModes = case lookupMeta "accessModes" meta of
                          Just (MetaList xs) -> map metaValueToString xs
@@ -1562,9 +1563,9 @@ docTitle' meta = maybe [] go $ lookupMeta "title" meta
         go (MetaBlocks [Para xs]) = xs
         go (MetaBlocks [Plain xs]) = xs
         go (MetaMap m) =
-              case OM.lookup "type" m of
+              case MF.lookup "type" m of
                    Just x | stringify x == "main" ->
-                              maybe [] go $ OM.lookup "text" m
+                              maybe [] go $ MF.lookup "text" m
                    _ -> []
         go (MetaList xs) = concatMap go xs
         go _ = []

@@ -71,6 +71,7 @@ import Data.List.NonEmpty (NonEmpty((:|)))
 import Data.Text.Conversions (FromText(..))
 import qualified Data.Map as M
 import qualified Data.HashMap.Strict.InsOrd as OM
+import qualified Text.Pandoc.MetaFields as MF
 import qualified Data.Text as T
 import Data.Text (Text)
 import qualified Text.Pandoc.Builder as Builder
@@ -140,7 +141,8 @@ metaToContext' :: (Monad m, TemplateTarget a)
            -> Meta
            -> m (Context a)
 metaToContext' blockWriter inlineWriter (Meta metamap) =
-  Context <$> mapM (metaValueToVal blockWriter inlineWriter) metamap
+  Context . OM.fromList <$>
+    mapM (traverse (metaValueToVal blockWriter inlineWriter)) (MF.toList metamap)
 
 -- | Add variables to a template Context, using monoidal append.
 -- Also add `meta-json`.  Note that metadata values are used
@@ -162,8 +164,8 @@ metaValueToVal :: (Monad m, TemplateTarget a)
                -> MetaValue
                -> m (Val a)
 metaValueToVal blockWriter inlineWriter (MetaMap metamap) =
-  MapVal . Context <$>
-    mapM (metaValueToVal blockWriter inlineWriter) metamap
+  MapVal . Context . OM.fromList <$>
+    mapM (traverse (metaValueToVal blockWriter inlineWriter)) (MF.toList metamap)
 metaValueToVal blockWriter inlineWriter (MetaList xs) = ListVal <$>
   mapM (metaValueToVal blockWriter inlineWriter) xs
 metaValueToVal _ _ (MetaBool b) = return $ BoolVal b

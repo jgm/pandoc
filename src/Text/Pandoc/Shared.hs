@@ -97,7 +97,7 @@ import Data.Char (isAlpha, isLower, isSpace, isUpper, toLower, isAlphaNum,
                   SpacingCombiningMark, EnclosingMark, ConnectorPunctuation))
 import Data.List (find, groupBy, intercalate, intersperse, union)
 import qualified Data.List as L
-import qualified Data.HashMap.Strict.InsOrd as OM
+import qualified Text.Pandoc.MetaFields as MF
 import Data.Maybe (mapMaybe)
 import Data.Monoid (Any (..), All (..) )
 import Data.Semigroup (Min (..))
@@ -784,7 +784,7 @@ addMetaField :: ToMetaValue a
              -> Meta
              -> Meta
 addMetaField key val (Meta meta) =
-  Meta $ OM.alter (Just . maybe newval (combine newval)) key meta
+  Meta $ MF.alter (Just . maybe newval (combine newval)) key meta
   where newval = toMetaValue val
         combine newval' (MetaList xs) = MetaList (xs ++ tolist newval')
         combine newval' x            = MetaList [x, newval']

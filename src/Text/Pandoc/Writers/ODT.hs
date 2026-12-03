@@ -22,7 +22,7 @@ import Data.Maybe (catMaybes, fromMaybe, listToMaybe, mapMaybe, maybeToList)
 import Data.Generics (everywhere', mkT)
 import Data.List (isPrefixOf, partition)
 import qualified Data.Map as Map
-import qualified Data.HashMap.Strict.InsOrd as OM
+import qualified Text.Pandoc.MetaFields as MF
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
 import Data.Time
@@ -361,7 +361,7 @@ pandocToODT opts doc@(Pandoc meta _) = do
               )
   let archive' = addEntryToArchive manifestEntry archive
   -- create meta.xml
-  let userDefinedMetaFields = [k | k <- map fst (OM.toList (unMeta meta))
+  let userDefinedMetaFields = [k | k <- map fst (MF.toList (unMeta meta))
                               , k `notElem` ["title", "lang", "author"
                                            , "description", "subject", "keywords"]]
   let escapedText = text . T.unpack . escapeStringForXML

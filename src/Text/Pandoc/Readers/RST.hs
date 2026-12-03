@@ -24,7 +24,7 @@ import Data.Char (isDigit, isHexDigit, isSpace, toUpper, isAlphaNum,
                                   DashPunctuation, OtherSymbol))
 import Data.List (elemIndex, partition, sort, transpose)
 import qualified Data.Map as M
-import qualified Data.HashMap.Strict.InsOrd as OM
+import qualified Text.Pandoc.MetaFields as MF
 import Data.Maybe (fromMaybe, maybeToList, isJust, isNothing, catMaybes)
 import Data.Sequence (ViewR (..), viewr)
 import qualified Data.Set as Set
@@ -154,10 +154,10 @@ metaFromDefList ds meta = adjustAuthors $ foldr f meta ds
                                 MetaInlines ils
            _ -> setMeta (T.toLower (stringifyInlines k)) $
                   mconcat $ map fromList v
-       adjustAuthors (Meta metamap) = Meta $ OM.alter (fmap splitAuthors) "author"
-                                           $ OM.fromList
+       adjustAuthors (Meta metamap) = Meta $ MF.alter (fmap splitAuthors) "author"
+                                           $ MF.fromList
                                            [ (if k == "authors" then "author" else k, v)
-                                           | (k, v) <- OM.toList metamap ]
+                                           | (k, v) <- MF.toList metamap ]
        splitAuthors (MetaInlines xs)  = MetaList $ map MetaInlines
                                                  $ splitAuthors' xs
        splitAuthors x                 = x

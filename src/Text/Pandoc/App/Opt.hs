@@ -65,9 +65,8 @@ import Data.Text (Text, unpack)
 import Data.Default (def)
 import qualified Data.Text as T
 import qualified Data.Map as M
-import qualified Data.HashMap.Strict.InsOrd as OM
 import qualified Data.ByteString.Char8 as B8
-import Text.Pandoc.Definition (Meta(..), MetaValue(..))
+import Text.Pandoc.Definition (Meta(..), MetaFields, MetaValue(..))
 import Data.Aeson.TH (deriveJSON)
 import Control.Applicative ((<|>))
 import Data.Aeson
@@ -976,7 +975,7 @@ pMetaString :: P.ParsecT P.Sources P.ParserState PandocPure
 pMetaString = pure . MetaString <$> P.manyChar P.anyChar
 
 runMetaParser :: P.ParsecT P.Sources P.ParserState PandocPure
-                   (P.Future P.ParserState (OM.InsOrdHashMap Text MetaValue))
+                   (P.Future P.ParserState (MetaFields MetaValue))
               -> Either PandocError Meta
 runMetaParser p =
     runPure (P.readWithM p (def :: P.ParserState) ("" :: Text))

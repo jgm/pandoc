@@ -25,7 +25,7 @@ import Control.Monad.Except (throwError)
 import qualified Data.ByteString as B
 import qualified Data.List as L
 import qualified Data.Map as M
-import qualified Data.HashMap.Strict.InsOrd as OM
+import qualified Text.Pandoc.MetaFields as MF
 import qualified Data.Vector as V
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -173,9 +173,9 @@ yamlToMetaValue pMetaValue ov =
 orderedYamlMap :: (PandocMonad m, HasLastStrPosition st)
                => ParsecT Sources st m (Future st MetaValue)
                -> [(Text, OrderedYaml)]
-               -> ParsecT Sources st m (Future st (OM.InsOrdHashMap Text MetaValue))
+               -> ParsecT Sources st m (Future st (MetaFields MetaValue))
 orderedYamlMap pMetaValue kvs =
-  fmap OM.fromList . sequence <$>
+  fmap MF.fromList . sequence <$>
     mapM toMeta (filter (not . ignorable . fst) kvs)
   where
     ignorable t = "_" `T.isSuffixOf` t
@@ -190,11 +190,11 @@ orderedYamlMap pMetaValue kvs =
 yamlMap :: (PandocMonad m, HasLastStrPosition st)
         => ParsecT Sources st m (Future st MetaValue)
         -> Object
-        -> ParsecT Sources st m (Future st (OM.InsOrdHashMap Text MetaValue))
+        -> ParsecT Sources st m (Future st (MetaFields MetaValue))
 yamlMap pMetaValue o =
   case aesonToOrderedYaml (Object o) of
     OYMapping kvs -> orderedYamlMap pMetaValue kvs
-    _ -> return $ return OM.empty
+    _ -> return $ return MF.empty
 
 -- | Parse a YAML metadata block using the supplied 'MetaValue' parser.
 yamlMetaBlock :: (HasLastStrPosition st, PandocMonad m)
