@@ -1114,7 +1114,8 @@ insertIncluded f = do
 authors :: PandocMonad m => LP m ()
 authors = try $ do
   bgroup
-  let oneAuthor = blocksToInlines' . B.toList . mconcat <$> many1 block
+  let oneAuthor = blocksToInlines' . B.toList . mconcat <$>
+                    many1 (notFollowedBy (controlSeq "and") *> block)
   auths <- sepBy oneAuthor (controlSeq "and")
   egroup
   addMeta "author" (map trimInlines auths)
@@ -1211,7 +1212,7 @@ unmatchedGroupDelimiter = mempty <$ satisfyTok isDelim
 blockCommand :: PandocMonad m => LP m Blocks
 blockCommand = try $ do
   Tok _ (CtrlSeq name) txt <- anyControlSeq
-  guard $ name /= "begin" && name /= "end" && name /= "and"
+  guard $ name /= "begin" && name /= "end"
   guard $ not (isGroupDelimiter name)
   star <- option "" ("*" <$ symbol '*' <* sp)
   let name' = name <> star
