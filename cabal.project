@@ -30,7 +30,13 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/jgm/commonmark-hs.git
-  tag: 882d02cdbd4f70b4e53041e647c7540b85cb61e2
+  tag: ceb108ac8d2e8483adcf9258f8b145b7167156e3
+  subdir: commonmark
+
+source-repository-package
+  type: git
+  location: https://github.com/jgm/commonmark-hs.git
+  tag: ceb108ac8d2e8483adcf9258f8b145b7167156e3
   subdir: commonmark-pandoc
 
 source-repository-package
