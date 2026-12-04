@@ -1,0 +1,36 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para [ Str "Intro" , Space , Str "paragraph." ]
+  , Table
+      ( "" , [] , [] )
+      (Caption Nothing [])
+      [ ( AlignDefault , ColWidth 0.48128342245989303 )
+      , ( AlignDefault , ColWidth 0.48128342245989303 )
+      ]
+      (TableHead ( "" , [] , [] ) [])
+      [ TableBody
+          ( "" , [] , [] )
+          (RowHeadColumns 0)
+          []
+          [ Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Para [ Str "CELL1-BEFORE" ]
+                  , Para [ Str "BOX1" ]
+                  , Para [ Str "CELL1-AFTER" ]
+                  ]
+              , Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Para [ Str "BOX2" ] , Para [ Str "CELL2-TEXT" ] ]
+              ]
+          ]
+      ]
+      (TableFoot ( "" , [] , [] ) [])
+  ]
