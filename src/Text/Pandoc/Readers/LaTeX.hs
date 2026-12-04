@@ -1268,8 +1268,9 @@ parbox = try $ do
   updateState $ \st -> st{ sInTableCell = oldInTableCell }
   return res
 
--- | The contents of an @\\hbox@ or @\\mbox@ that cannot be read as
--- inlines, such as a @\\parbox@, read as blocks.  Contents that can be
+-- | The contents of a box such as an @\\hbox@, @\\mbox@ or
+-- @\\centerline@ that cannot be read as inlines, such as a
+-- @\\parbox@ or a table, read as blocks.  Contents that can be
 -- read as inlines, and any box with @raw_tex@, are left to the inline
 -- command.
 hboxBlocks :: PandocMonad m => LP m Blocks
@@ -1393,7 +1394,9 @@ blockCommands = M.fromList $
    , ("rule", rule)
    , ("item", looseItem)
    , ("documentclass", skipopts *> braced *> preamble)
-   , ("centerline", para . trimInlines <$> (skipopts *> tok))
+   , ("centerline", skipopts *>
+        ((divWith ("", ["center"], []) <$> hboxBlocks)
+          <|> (para . trimInlines <$> tok)))
    , ("caption", mempty <$ setCaption block inline)
    , ("bibliography", mempty <$ (skipopts *> braced >>=
          addMeta "bibliography" . splitBibs . untokenize))
