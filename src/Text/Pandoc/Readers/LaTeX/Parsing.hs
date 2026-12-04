@@ -161,7 +161,6 @@ data LaTeXState = LaTeXState{ sOptions       :: ReaderOptions
                             , sMeta          :: Meta
                             , sQuoteContext  :: QuoteContext
                             , sMacros        :: NonEmpty (M.Map Text Macro)
-                            , sContainers    :: [Text]
                             , sLogMessages   :: [LogMessage]
                             , sIdentifiers   :: Set.Set Text
                             , sVerbatimMode  :: Bool
@@ -210,7 +209,6 @@ defaultLaTeXState = LaTeXState{ sOptions       = def
                               , sMeta          = nullMeta
                               , sQuoteContext  = NoQuote
                               , sMacros        = M.empty :| []
-                              , sContainers    = []
                               , sLogMessages   = []
                               , sIdentifiers   = Set.empty
                               , sVerbatimMode  = False
@@ -258,11 +256,6 @@ instance HasIdentifierList LaTeXState where
   extractIdentifierList     = sIdentifiers
   updateIdentifierList f st = st{ sIdentifiers = f $ sIdentifiers st }
 
-instance HasIncludeFiles LaTeXState where
-  getIncludeFiles = sContainers
-  addIncludeFile f s = s{ sContainers = f : sContainers s }
-  dropLatestIncludeFile s = s { sContainers = drop 1 $ sContainers s }
-
 instance HasMacros LaTeXState where
   extractMacros  st  = NonEmpty.head $ sMacros st
   updateMacros f st  = st{ sMacros = f (NonEmpty.head (sMacros st))
@@ -295,7 +288,13 @@ instance Monoid TokStream where
 
 instance Monad m => Stream TokStream m Tok where
   uncons (TokStream _ []) = return Nothing
+  uncons (TokStream expanded (Tok _ (IncludeEnd _) _ : ts)) =
+    uncons (TokStream expanded ts)
   uncons (TokStream _ (t:ts)) = return $ Just (t, TokStream False ts)
+
+isIncludeEndTok :: Tok -> Bool
+isIncludeEndTok (Tok _ (IncludeEnd _) _) = True
+isIncludeEndTok _ = False
 
 type LP m = ParsecT TokStream LaTeXState (ReaderT (LaTeXEnv m) m)
 
@@ -616,8 +615,10 @@ satisfyTok f = do
   where matcher t | f t       = Just t
                   | otherwise = Nothing
         updatePos :: SourcePos -> Tok -> TokStream -> SourcePos
-        updatePos _spos _ (TokStream _ (Tok pos _ _ : _)) = pos
-        updatePos spos (Tok _ _ t) _ = incSourceColumn spos (T.length t)
+        updatePos spos (Tok _ _ t) (TokStream _ toks) =
+          case dropWhile isIncludeEndTok toks of
+            Tok pos _ _ : _ -> pos
+            []              -> incSourceColumn spos (T.length t)
 
 peekTok :: PandocMonad m => LP m Tok
 peekTok = do
@@ -629,7 +630,10 @@ peekTok = do
 
 doMacros :: PandocMonad m => LP m ()
 doMacros = do
-  TokStream macrosExpanded toks <- getInput
+  TokStream macrosExpanded inputToks <- getInput
+  let (includeEnds, toks) = span isIncludeEndTok inputToks
+  unless (null includeEnds) $
+    setInput $ TokStream macrosExpanded toks
   unless macrosExpanded $
     case toks of
       -- only a control sequence at the head of the stream can
