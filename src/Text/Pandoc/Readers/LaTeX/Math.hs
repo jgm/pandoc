@@ -50,11 +50,14 @@ dollarsMath = do
            else return $ mathInline contents)
      <|> (guard display >> return (mathInline ""))
 
--- Int is number of embedded groupings
+-- Int is number of embedded groupings: braces, or environments, since
+-- a $ in an environment such as a tabular cell does not end the math
 pDollarsMath :: PandocMonad m => Int -> LP m [Tok]
 pDollarsMath n = do
   tk@(Tok _ toktype t) <- anyTok
   case toktype of
+       CtrlSeq "begin" -> (tk :) <$> pDollarsMath (n+1)
+       CtrlSeq "end" | n > 0 -> (tk :) <$> pDollarsMath (n-1)
        Symbol | t == "$"
               , n == 0 -> return []
               | t == "\\" -> do
