@@ -73,6 +73,7 @@ module Text.Pandoc.Readers.LaTeX.Parsing
   , grouped
   , braced
   , braced'
+  , bracedNoSp
   , bracedUrl
   , bracedOrToken
   , bracketed
