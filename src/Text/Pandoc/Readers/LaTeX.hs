@@ -470,7 +470,8 @@ inlineCommands = M.unions
     , ("underline", underline <$> tok)
     , ("mbox", rawInlineOr "mbox" $ processHBox <$> tok)
     , ("hbox", rawInlineOr "hbox" $ processHBox <$> tok)
-    , ("vbox", rawInlineOr "vbox" tok)
+    , ("vbox", rawInlineOr "vbox" vboxInlines)
+    , ("vrule", rawInlineOr "vrule" (mempty <$ ruleSpecs))
     -- plain TeX font setup, which produces no output
     , ("font", fontSetup "font" fontDeclaration)
     , ("newfam", fontSetup "newfam" (void (sp *> anyControlSeq)))
@@ -874,6 +875,12 @@ processHBox = walk convert
     convert SoftBreak = Str $ T.singleton $ chr 160 -- non-breakable space
     convert LineBreak = Str ""
     convert x         = x
+
+-- | The contents of a @\\vbox@ read as inlines.  A rule drawn in it
+-- with @\\hrule@, as in a box drawn as an end-of-proof mark, is
+-- skipped.
+vboxInlines :: PandocMonad m => LP m Inlines
+vboxInlines = tokWith (inline <|> (mempty <$ (controlSeq "hrule" *> ruleSpecs)))
 
 isBlockCommand :: Text -> Bool
 isBlockCommand s =
@@ -1330,6 +1337,7 @@ blockCommands = M.fromList $
    [ ("par", mempty <$ skipopts)
    , ("addtocounter", addtocounter)
    , ("parbox",  parbox)
+   , ("vbox", notFollowedBy (void vboxInlines) *> hboxBlocks)
    , ("hbox", hboxBlocks)
    , ("mbox", hboxBlocks)
    , ("title", mempty <$ (skipopts *>
@@ -1389,7 +1397,7 @@ blockCommands = M.fromList $
    , ("pfbreak", pure horizontalRule)
    , ("pfbreak*", pure horizontalRule)
    --
-   , ("hrule", pure horizontalRule)
+   , ("hrule", horizontalRule <$ ruleSpecs)
    , ("rule", rule)
    , ("item", looseItem)
    , ("documentclass", skipopts *> braced *> preamble)
