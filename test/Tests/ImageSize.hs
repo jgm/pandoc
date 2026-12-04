@@ -287,14 +287,14 @@ tests =
             @?= Right (ImageSize 640 480 72 72)
       , testCase "pHYs in pixels per meter" $
           imageSize def (pngFile [physChunk 1 3937 3937] 640 480)
-            @?= Right (ImageSize 640 480 99 99)
+            @?= Right (ImageSize 640 480 100 100)
       , testCase "pHYs with unknown unit" $
           imageSize def (pngFile [physChunk 0 4 3] 640 480)
             @?= Right (ImageSize 640 480 72 72)
       , testCase "pHYs after another chunk" $
           imageSize def (pngFile [ pngChunk "tEXt" "k\0v"
                                  , physChunk 1 3937 3937 ] 640 480)
-            @?= Right (ImageSize 640 480 99 99)
+            @?= Right (ImageSize 640 480 100 100)
       ]
     , testGroup "jpeg"  -- headers without image data, so these only
                         -- succeed if no decoding is attempted
@@ -326,7 +326,7 @@ tests =
           imageSize def img @?= Right (ImageSize 250 250 120 120)
       , testCase "fb2/test-small.png" $ do
           img <- B.readFile "fb2/test-small.png"
-          imageSize def img @?= Right (ImageSize 48 32 71 71)
+          imageSize def img @?= Right (ImageSize 48 32 72 72)
       , testCase "bodybg.gif" $ do
           img <- B.readFile "bodybg.gif"
           imageSize def img @?= Right (ImageSize 230 334 72 72)
