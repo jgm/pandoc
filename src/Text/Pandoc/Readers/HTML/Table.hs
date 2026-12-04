@@ -121,6 +121,17 @@ pCell block celltype = try $ do
         _ -> kv : acc
   return (celltype, B.cellWith (toAttr attribs') align rowspan colspan res)
 
+-- | Expand @rowspan="0"@ to the remaining rows in its row group.
+resolveZeroRowSpans :: [B.Row] -> [B.Row]
+resolveZeroRowSpans rows = zipWith resolveRow [0..] rows
+ where
+  rowCount = length rows
+  resolveRow rowIndex (B.Row attr cells) =
+    B.Row attr $ map (resolveCell (rowCount - rowIndex)) cells
+  resolveCell remaining (Cell attr align (RowSpan 0) colspan blocks) =
+    Cell attr align (RowSpan remaining) colspan blocks
+  resolveCell _ cell = cell
+
 -- | Create a style attribute string from a list of CSS attributes
 toStyleString :: [(Text, Text)] -> Text
 toStyleString = T.intercalate "; " . map (\(k, v) -> k <> ": " <> v)
@@ -167,10 +178,11 @@ pTableHead block = try $ do
   let pThead = pInTagWithAttribs ClosingTagOptional "thead" pRows
   optionMaybe pThead >>= \case
     Just (attribs, rows) ->
-      return $ TableHead (toAttr attribs) $ map snd rows
+      return $ TableHead (toAttr attribs) $
+        resolveZeroRowSpans $ map snd rows
     Nothing -> mkTableHead <$> optionMaybe (pHeaderRow block)
                where
-                 mkTableHead = TableHead nullAttr . \case
+                 mkTableHead = TableHead nullAttr . resolveZeroRowSpans . \case
                    -- Use row as header only if it's non-empty
                    Just row@(Row _ (_:_)) -> [row]
                    _                      -> []
@@ -184,7 +196,7 @@ pTableFoot block = try $ do
   TagOpen _ attribs <- pSatisfy (matchTagOpen "tfoot" []) <* skipMany pBlank
   rows <- many $ snd <$> (pRow block <* skipMany pBlank)
   optional $ pSatisfy (matchTagClose "tfoot")
-  return $ TableFoot (toAttr attribs) rows
+  return $ TableFoot (toAttr attribs) $ resolveZeroRowSpans rows
 
 -- | Parses a table body
 pTableBody :: PandocMonad m
@@ -199,9 +211,12 @@ pTableBody block = try $ do
   optional $ pSatisfy (matchTagClose "tbody")
   guard $ isJust mbattribs || not (null bodyheads && null rows)
   let attribs = fromMaybe [] mbattribs
+  let allrows = resolveZeroRowSpans $ bodyheads <> map snd rows
+  let (bodyheads', bodyrows') = L.splitAt (length bodyheads) allrows
+  let rows' = zip (map fst rows) bodyrows'
   -- we only set row head columns if all rows agree;
   -- if some rows have headings but others not, we use 0; see #8984, #8634:
-  let numrows = length rows
+  let numrows = length rows'
   let adjustRowHeadColsForCell currentrow headcolsv
                     (Cell _ _ (RowSpan rowspan) (ColSpan colspan) _) =
         V.imap (\i x -> if i >= currentrow &&
@@ -215,11 +230,11 @@ pTableBody block = try $ do
             (take numheads cells)
   let headcols = L.foldl' adjustRowHeadCols
                          (V.replicate numrows (0 :: Int))
-                         (zip [(0 :: Int)..] rows)
+                         (zip [(0 :: Int)..] rows')
   let rowHeadCols = case V.uncons headcols of
                        Just (x, v) | all (== x) v -> RowHeadColumns x
                        _ -> RowHeadColumns 0
-  return $ TableBody (toAttr attribs) rowHeadCols bodyheads (map snd rows)
+  return $ TableBody (toAttr attribs) rowHeadCols bodyheads' (map snd rows')
   where
     getAttribs (TagOpen _ attribs) = attribs
     getAttribs _ = []
