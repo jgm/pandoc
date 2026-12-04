@@ -386,6 +386,10 @@ tests = [ testGroup "document"
             "docx/table_captions_no_field.docx"
             "docx/table_captions_no_field.native"
           , testCompare
+            "tables with fewer columns in first row"
+            "docx/table_fewer_columns_first_row.docx"
+            "docx/table_fewer_columns_first_row.native"
+          , testCompare
             "code block"
             "docx/codeblock.docx"
             "docx/codeblock.native"

@@ -841,9 +841,10 @@ bodyPartToBlocks' (Tbl mbsty cap grid look parts) = do
         replicate (fromIntegral colspan) (convertAlign al)
       getAlignments (Docx.Row _ cs) = concatMap getAlignment cs
       alignments = take numcols $
-                   case rows ++ hdr of
-                     [] -> repeat Pandoc.AlignDefault
-                     r : _ -> getAlignments r
+                   (case rows ++ hdr of
+                     [] -> []
+                     r : _ -> getAlignments r) ++
+                   repeat Pandoc.AlignDefault -- see #12166
 
   extStylesEnabled <- asks (isEnabled Ext_styles . docxOptions)
   let attr = case mbsty of
