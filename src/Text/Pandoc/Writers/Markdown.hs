@@ -548,9 +548,9 @@ blockToMarkdown' opts (Header level attr inlines) = do
                        isEnabled Ext_attributes opts ->
                                     space <> attrsToMarkdown opts attr
                      | otherwise -> empty
-  let setext = level <= 2 && writerSetextHeaders opts ||
+  let setext = level <= 2 && (writerSetextHeaders opts ||
                               (variant == Commonmark &&
-                               hasLineBreaks inlines) -- #11341
+                               hasLineBreaks inlines)) -- #11341
   contents <- inlineListToMarkdown opts $
                  (if variant == Commonmark && setext
                      then id
