@@ -442,13 +442,15 @@ archiveToDocxWithWarnings archive = do
   docXmlPath <- case getDocumentXmlPath archive of
     Just fp -> Right fp
     Nothing -> Left DocxError
+  docElem <- maybe (Left DocxError) Right $
+               findEntryByPath docXmlPath archive >>= parseXMLFromEntry
   let notes     = archiveToNotes archive
       comments  = archiveToComments archive
       numbering = archiveToNumbering archive
       rels      = archiveToRelationships archive docXmlPath
       media     = filteredFilesFromArchive archive filePathIsMedia
       (styles, parstyles, tabstyles) = archiveToStyles archive
-      textWidth = archiveToTextWidth archive
+      textWidth = elemToTextWidth docElem
       rEnv = ReaderEnv { envNotes = notes
                        , envComments = comments
                        , envNumbering = numbering
@@ -465,7 +467,7 @@ archiveToDocxWithWarnings archive = do
       rState = ReaderState { stateWarnings = []
                            , stateFldCharState = []
                            }
-      (eitherDoc, st) = runD (archiveToDocument archive) rEnv rState
+      (eitherDoc, st) = runD (elemToDocument docElem) rEnv rState
   case eitherDoc of
     Right doc -> Right (Docx doc, stateWarnings st)
     Left e    -> Left e
@@ -493,11 +495,8 @@ getDocumentXmlPath zf = do
     '/' : fp' -> fp'
     fp'       -> fp'
 
-archiveToDocument :: Archive -> D Document
-archiveToDocument zf = do
-  docPath <- asks envDocXmlPath
-  entry <- maybeToD $ findEntryByPath docPath zf
-  docElem <- maybeToD $ parseXMLFromEntry entry
+elemToDocument :: Element -> D Document
+elemToDocument docElem = do
   let namespaces = elemToNameSpaces docElem
   bodyElem <- maybeToD $ findChildByName namespaces "w" "body" docElem
   let bodyElem' = walkDocument namespaces bodyElem
@@ -727,10 +726,8 @@ archiveToNumbering :: Archive -> Numbering
 archiveToNumbering archive =
   fromMaybe (Numbering mempty [] []) (archiveToNumbering' archive)
 
-archiveToTextWidth :: Archive -> Maybe Int
-archiveToTextWidth zf = do
-  entry <- findEntryByPath "word/document.xml" zf
-  docElem <- parseXMLFromEntry entry
+elemToTextWidth :: Element -> Maybe Int
+elemToTextWidth docElem = do
   let ns = elemToNameSpaces docElem
   sectElem <- findChildByName ns "w" "body" docElem >>= findChildByName ns "w" "sectPr"
   pgWidth <- findChildByName ns "w" "pgSz" sectElem
