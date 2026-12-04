@@ -1737,12 +1737,29 @@ dimenarg = try $ do
   let s = s1 <> s2
   let (num, rest) = T.span (\c -> isDigit c || c == '.') s
   guard $ T.length num > 0
-  guard $ rest `elem`
-    ["", "pt","pc","in","bp","cm","mm","dd","cc","sp","ex","em",
+  -- the keyword "true" may come before the unit, as in 1truecm,
+  -- .7true cm or 2 true pt:
+  case T.stripPrefix "true" rest of
+    Just u -> trueUnit u
+    Nothing
+      | T.null rest -> optional $ try $ do
+          optional sp
+          Tok _ _ t <- satisfyTok isWordTok
+          maybe mzero trueUnit (T.stripPrefix "true" t)
+      | otherwise -> guard $ isUnit rest
+  return $ T.pack ['=' | ch] <> minus <> s
+ where
+  -- the unit after "true", in the same word or the next one:
+  trueUnit "" = do
+    optional sp
+    Tok _ _ u <- satisfyTok isWordTok
+    guard $ isUnit u
+  trueUnit u = guard $ isUnit u
+  isUnit u = u `elem`
+    ["pt","pc","in","bp","cm","mm","dd","cc","sp","ex","em",
      "mu", -- "mu" in math mode only
      "px" -- "px" with pdftex and luatex only
     ]
-  return $ T.pack ['=' | ch] <> minus <> s
 
 -- | The amount of a skip: a dimension, or a length register such as
 -- @\\baselineskip@, optionally with a sign and a factor.
