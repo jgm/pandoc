@@ -644,6 +644,11 @@ doMacros = do
 doMacros' :: PandocMonad m => Int -> [Tok] -> LP m [Tok]
 doMacros' n inp =
   case inp of
+     -- as in TeX, \expandafter\def\csname name\endcsname expands
+     -- \csname once, to \name, and does not expand \name itself:
+     Tok _ (CtrlSeq "expandafter") _ : t
+       : ts@(Tok _ (CtrlSeq "csname") _ : ts')
+        -> combineTok t <$> (trySpecialMacro "csname" ts' <|> doMacros' n ts)
      Tok spos (CtrlSeq "begin") _ : Tok _ Symbol "{" :
       Tok _ Word name : Tok _ Symbol "}" : ts
         -> handleMacros n spos name ts <|> return inp
