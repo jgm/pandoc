@@ -40,12 +40,15 @@ withMathMode p = do
 dollarsMath :: PandocMonad m => LP m Inlines
 dollarsMath = do
   symbol '$'
-  display <- option False (True <$ symbol '$')
-  (do contents <- try $ untokenize <$> withMathMode (pDollarsMath 0)
-      if display
-         then mathDisplay contents <$ symbol '$'
-         else return $ mathInline contents)
-   <|> (guard display >> return (mathInline ""))
+  -- math mode starts here: a macro after the $ is expanded in math
+  -- mode, so that e.g. \ifmmode in it is true
+  withMathMode $ do
+    display <- option False (True <$ symbol '$')
+    (do contents <- try $ untokenize <$> pDollarsMath 0
+        if display
+           then mathDisplay contents <$ symbol '$'
+           else return $ mathInline contents)
+     <|> (guard display >> return (mathInline ""))
 
 -- Int is number of embedded groupings
 pDollarsMath :: PandocMonad m => Int -> LP m [Tok]
