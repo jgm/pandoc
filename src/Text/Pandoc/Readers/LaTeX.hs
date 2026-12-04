@@ -1128,13 +1128,18 @@ insertIncluded f = do
   setInput $ contents <> ts
 
 authors :: PandocMonad m => LP m ()
-authors = try $ do
+authors = andList "author"
+
+-- | A group whose parts, separated by @\\and@, are added to the
+-- metadata field as a list.
+andList :: PandocMonad m => Text -> LP m ()
+andList field = try $ do
   bgroup
-  let oneAuthor = blocksToInlines' . B.toList . mconcat <$>
-                    many1 (notFollowedBy (controlSeq "and") *> block)
-  auths <- sepBy oneAuthor (controlSeq "and")
+  let onePart = blocksToInlines' . B.toList . mconcat <$>
+                  many1 (notFollowedBy (controlSeq "and") *> block)
+  parts <- sepBy onePart (controlSeq "and")
   egroup
-  addMeta "author" (map trimInlines auths)
+  addMeta field (map trimInlines parts)
 
 looseItem :: PandocMonad m => LP m Blocks
 looseItem = do
@@ -1369,6 +1374,8 @@ blockCommands = M.fromList $
                          <|> (grouped block >>= addMeta "title")))
    , ("subtitle", mempty <$ (skipopts *> tok >>= addMeta "subtitle"))
    , ("author", mempty <$ (skipopts *> authors))
+   -- \and separates institutes, as in the aa and llncs classes:
+   , ("institute", mempty <$ (skipopts *> andList "institute"))
    -- -- in letter class, temp. store address & sig as title, author
    -- \and may separate affiliations in an address, which may also
    -- hold block content such as several paragraphs:
