@@ -1337,6 +1337,10 @@ blockCommands = M.fromList $
                          <|> (grouped block >>= addMeta "title")))
    , ("subtitle", mempty <$ (skipopts *> tok >>= addMeta "subtitle"))
    , ("author", mempty <$ (skipopts *> authors))
+   -- \and separates institutes, as in the aa and llncs classes:
+   , ("institute", mempty <$ (skipopts *>
+        tokWith (inline <|> (linebreak <$ controlSeq "and"))
+          >>= addMeta "institute"))
    -- -- in letter class, temp. store address & sig as title, author
    -- \and may separate affiliations in an address, which may also
    -- hold block content such as several paragraphs:
