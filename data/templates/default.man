@@ -21,5 +21,8 @@ $include-after$
 $endfor$
 $if(author)$
 .SH AUTHORS
-$for(author)$$author$$sep$; $endfor$.
+$for(author)$$author$$sep$\c
+\&;
+$endfor$\c
+\&.
 $endif$
