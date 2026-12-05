@@ -33,7 +33,7 @@ import Control.Monad.State ( StateT, evalStateT, gets, modify )
 import Text.Pandoc.Writers.Shared ( lookupMetaInlines, lookupMetaString,
                                     metaToContext, defField, resetField,
                                     setupTranslations, getLang,
-                                    renderWithTemplate )
+                                    renderWithTemplate, toTaskListItem )
 import Text.Pandoc.Shared (isTightList, orderedListMarkers, tshow,
                            stringifyInlines)
 import Text.Pandoc.Highlighting (highlight, formatTypstBlock, formatTypstInline,
@@ -269,6 +269,23 @@ blockToTypst block =
                    then vcat items'
                    else vsep items')
               $$ blankline
+    BulletList items
+      | Just taskItems <- mapM toTaskListItem items -> do
+          items' <- mapM (\(checked, blocks) -> do
+                            contents <- blocksToTypst blocks
+                            return $
+                              "enum.item(" <>
+                              (if checked then "2" else "1") <>
+                              ")[" $$ chomp contents $$ "],")
+                         taskItems
+          return $
+            "#enum(" $$
+            nest 2 ("numbering: n => if n == 1 [☐] else [☒]," $$
+                    "full: false," $$
+                    ("tight: " <>
+                       (if isTightList items then "true" else "false") <> ",") $$
+                    vcat items') $$
+            ")" $$ blankline
     BulletList items -> do
       items' <- mapM (fmap chomp . listItemToTypst 2 "-") items
       return $ (if isTightList items

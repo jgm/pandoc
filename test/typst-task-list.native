@@ -1,0 +1,22 @@
+[ BulletList
+    [ [ Plain [ Str "☐" , Space , Str "open" , Space , Str "item" ] ]
+    , [ Plain [ Str "☒" , Space , Str "done" , Space , Str "item" ] ]
+    ]
+, BulletList
+    [ [ Plain [ Str "☐" , Space , Str "mixed" , Space , Str "task" ] ]
+    , [ Plain [ Str "plain" , Space , Str "item" ] ]
+    ]
+, BulletList
+    [ [ Para [ Str "☐" , Space , Str "first" , Space , Str "paragraph" ]
+      , Para [ Str "second" , Space , Str "paragraph" ]
+      ]
+    , [ Para [ Str "☒" , Space , Str "third" , Space , Str "item" ] ]
+    ]
+, BulletList
+    [ [ Plain [ Str "☐" , Space , Str "parent" ]
+      , BulletList
+          [ [ Plain [ Str "nested" , Space , Str "item" ] ] ]
+      ]
+    , [ Plain [ Str "☒" , Space , Str "other" , Space , Str "task" ] ]
+    ]
+]
