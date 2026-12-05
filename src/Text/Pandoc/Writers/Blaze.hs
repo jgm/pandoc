@@ -127,8 +127,15 @@ toChunks = map toDoc . T.groupBy sameStatus
 --
 escapeMarkupEntities :: Text     -- ^ Text to escape
                      -> Text -- ^ Resulting Doc
-escapeMarkupEntities = T.concatMap escape
+escapeMarkupEntities t
+  | T.any needsEscape t = T.concat (go t)
+  | otherwise = t
   where
+    needsEscape c = c == '<' || c == '>' || c == '&' || c == '"' || c == '\''
+    go s = case T.break needsEscape s of
+             (a, b) -> case T.uncons b of
+                         Nothing -> [a]
+                         Just (c, rest) -> a : escape c : go rest
     escape :: Char -> Text
     escape '<'  = "&lt;"
     escape '>'  = "&gt;"
