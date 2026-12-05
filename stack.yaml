@@ -21,8 +21,8 @@ extra-deps:
 - hslua-objectorientation-2.5.0
 - hslua-packaging-2.4.1
 - hslua-typing-0.2.0
-- skylighting-0.15.0.1
-- skylighting-core-0.15.0.1
+- skylighting-0.15.1
+- skylighting-core-0.15.1
 - typst-symbols-0.3
 - zip-archive-0.5
 - doclayout-0.6
