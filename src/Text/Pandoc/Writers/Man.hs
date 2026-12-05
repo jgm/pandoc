@@ -68,12 +68,27 @@ pandocToMan opts (Pandoc meta blocks) = do
               (blockListToMan opts)
               (fmap chomp . inlineListToMan opts)
               $ deleteMeta "title" meta
+  let authorInlines = docAuthors meta
+  authors <- mapM (inlineListToMan opts) authorInlines
+  let authorsField = case authors of
+        [] -> id
+        _ ->
+          let endsWithLink = case reverse authorInlines of
+                (inlines:_) -> case reverse inlines of
+                  (Link _ _ _:_) -> True
+                  _ -> False
+                [] -> False
+              punctuation = if endsWithLink then "\\&." else "."
+              authorDoc = mconcat (intersperse (literal "; ") authors)
+                          <> literal punctuation
+          in  defField "authors-man" (render Nothing authorDoc)
   body <- blockListToMan opts blocks
   notes <- gets stNotes
   notes' <- notesToMan opts (reverse notes)
   let main = body $$ notes' $$ text ""
   hasTables <- gets stHasTables
   let context = defField "body" main
+              $ authorsField
               $ setFieldsFromTitle
               $ defField "has-tables" hasTables
                 metadata
