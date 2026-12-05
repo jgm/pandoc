@@ -40,7 +40,7 @@ import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
 import Safe (tailDef)
-import Skylighting (Syntax (..), defaultSyntaxMap)
+import Skylighting (SyntaxMap(..), defaultSyntaxMap)
 import System.Console.GetOpt
 import System.Environment (getArgs, getProgName, lookupEnv)
 import System.Exit (exitSuccess)
@@ -143,12 +143,9 @@ handleOptInfo engine info = E.handle (handleError . Left) $ do
            mapM_ (UTF8.hPutStrLn stdout . T.pack . showExt)
               (extensionsToList allExts)
     ListHighlightLanguages -> do
-      let langs = [ T.unpack (T.toLower (sShortname s))
-                  | s <- M.elems defaultSyntaxMap
-                  , sShortname s `notElem`
-                     [T.pack "Alert", T.pack "Alert_indent"]
-                  ]
-      mapM_ (UTF8.hPutStrLn stdout . T.pack) (sort langs)
+      let langs = filter (`notElem` ["Alert", "Alert_indent"])
+                    (M.keys (smShortnameIndex defaultSyntaxMap))
+      mapM_ (UTF8.hPutStrLn stdout) (sort langs)
     ListHighlightStyles -> do
       mapM_ (UTF8.hPutStrLn stdout . fst) highlightingStyles
     PrintDefaultTemplate mbout fmt -> do

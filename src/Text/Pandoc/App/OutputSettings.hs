@@ -20,7 +20,6 @@ module Text.Pandoc.App.OutputSettings
   , optToOutputSettings
   , sandbox'
   ) where
-import qualified Data.Map as M
 import qualified Data.HashMap.Strict.InsOrd as OM
 import qualified Data.Text as T
 import Text.DocTemplates (toVal, Context(..), Val(..))
@@ -167,7 +166,7 @@ optToOutputSettings scriptingEngine opts = do
 
   syntaxMap <- case optSyntaxDefinitions opts of
                   [] -> return defaultSyntaxMap
-                  sdefs -> (\m -> M.map (resolveKeywords m) m) <$>
+                  sdefs -> resolveKeywords <$>
                             foldM addSyntaxMap defaultSyntaxMap sdefs
 
   hlStyle <- case optSyntaxHighlighting opts of

@@ -54,7 +54,7 @@ import qualified Data.Map as M
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import Skylighting
-    ( SyntaxMap,
+    ( SyntaxMap(..),
       breezeDark,
       espresso,
       haddock,
@@ -112,7 +112,7 @@ highlightingStyles =
    ("haddock", haddock)]
 
 languages :: SyntaxMap -> [T.Text]
-languages syntaxmap = [T.toLower (sName s) | s <- M.elems syntaxmap]
+languages syntaxmap = [T.toLower (sName s) | s <- M.elems (smSyntaxes syntaxmap)]
 
 languagesByExtension :: SyntaxMap -> T.Text -> [T.Text]
 languagesByExtension syntaxmap ext =
