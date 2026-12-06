@@ -410,6 +410,7 @@ data ParPart = PlainRun Run
              | PlainOMath [Exp]
              | OMathPara [Exp]
              | Field FieldInfo [ParPart]
+             | DirectedRuns T.Text [ParPart]                      -- direction
              deriving Show
 
 data Run = Run RunStyle [RunElem]
@@ -1236,6 +1237,12 @@ elemToParPart' ns element
     runs <- elemToRun ns element
     return $ map PlainRun runs
 elemToParPart' ns element
+  | isElem ns "w" "dir" element || isElem ns "w" "bdo" element = do
+    children <- mconcat <$> mapD (elemToParPart ns) (elChildren element)
+    return $ case findAttrByName ns "w" "val" element of
+      Just dir | dir == "rtl" || dir == "ltr" -> [DirectedRuns dir children]
+      _ -> children
+elemToParPart' ns element
   | Just change <- getTrackedChange ns element = do
       runs <- mconcat <$> mapD (elemToParPart' ns) (elChildren element)
       return [ChangedRuns change runs]
@@ -1378,7 +1385,9 @@ elemToRun ns element
     runStyle <- elemToRunStyleD ns element
     return [Run runStyle runElems]
 elemToRun ns element
-  | isElem ns "w" "customXml" element =
+  | isElem ns "w" "customXml" element
+    || isElem ns "w" "dir" element
+    || isElem ns "w" "bdo" element =
     mconcat <$> mapM (elemToRun ns) (elChildren element)
 elemToRun _ _ = throwError WrongElem
 
@@ -1487,6 +1496,23 @@ elemToRunElem ns element
   | isElem ns "w" "softHyphen" element = return SoftHyphen
   | isElem ns "w" "noBreakHyphen" element = return NoBreakHyphen
   | isElem ns "w" "sym" element = return (getSymChar ns element)
+  | isElem ns "w" "ruby" element = do
+    -- render ruby as "base(annotation)", as the HTML reader does
+    let getText name =
+          case findChildByName ns "w" name element of
+            Nothing -> return ""
+            Just e -> mconcat . map runElemText . concat <$>
+                        mapD (elemToRunElems ns)
+                          (findChildrenByName ns "w" "r" e)
+        runElemText (TextRun t) = t
+        runElemText Tab = "\t"
+        runElemText _ = ""
+    base <- getText "rubyBase"
+    annotation <- getText "rt"
+    return $ TextRun $
+      if T.null annotation
+         then base
+         else base <> "(" <> annotation <> ")"
   | otherwise = throwError WrongElem
 
 -- The char attribute is a hex string

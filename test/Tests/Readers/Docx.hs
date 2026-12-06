@@ -224,6 +224,10 @@ tests = [ testGroup "document"
             "docx/custom_xml.docx"
             "docx/custom_xml.native"
           , testCompare
+            "dir, bdo, and ruby elements"
+            "docx/dir_bdo_ruby.docx"
+            "docx/dir_bdo_ruby.native"
+          , testCompare
             "remove anchor spans with nothing pointing to them"
             "docx/unused_anchors.docx"
             "docx/unused_anchors.native"
