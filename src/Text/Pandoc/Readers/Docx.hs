@@ -114,7 +114,7 @@ readDocx opts bytes =
     Right archive ->
       case archiveToDocxWithWarnings archive of
         Right (docx, parserWarnings) -> do
-          mapM_ (P.report . DocxParserWarning) parserWarnings
+          mapM_ P.report parserWarnings
           (meta, blks) <- docxToOutput opts docx
           return $ Pandoc meta blks
         Left docxerr -> throwError $ PandocSomeError $
