@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns      #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE OverloadedStrings #-}
 {- |
@@ -46,7 +47,6 @@ import qualified Text.XML.Stream.Parse as P
 import Data.Conduit (runConduit, (.|))
 import qualified Data.Conduit.List as CL
 import Data.Char (isSpace)
-import Data.List (mapAccumL)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
 import qualified Data.Map as M
@@ -120,9 +120,8 @@ step (Right (cs, stack, names)) (pos, event) =
   case event of
     XML.EventBeginElement name attribs -> do
       let (names', qname) = internName names name
-          (names'', attrNames) = mapAccumL internName names' (map fst attribs)
-      vals <- mapM (fmap T.concat . mapM contentToText . snd) attribs
-      Right (cs, Frame qname (zipWith Attr attrNames vals) [] : stack, names'')
+      (names'', attrs) <- internAttrs names' attribs
+      Right (cs, Frame qname attrs [] : stack, names'')
     XML.EventEndElement name ->
       case stack of
         Frame fname attrs children : stack'
@@ -145,6 +144,13 @@ step (Right (cs, stack, names)) (pos, event) =
     Right (cs, Frame name attrs (c : children) : stack', names)
 
   textContent txt = Text (CData CDataText txt Nothing)
+
+  internAttrs ns [] = Right (ns, [])
+  internAttrs ns ((name, vals) : rest) = do
+    let (ns', key) = internName ns name
+    !val <- T.concat <$> mapM contentToText vals
+    (ns'', attrs) <- internAttrs ns' rest
+    Right (ns'', Attr key val : attrs)
 
   contentToText (XML.ContentText txt) = Right txt
   contentToText (XML.ContentEntity ref) =
