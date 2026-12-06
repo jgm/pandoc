@@ -89,7 +89,7 @@ readHtmlWithDepth :: (PandocMonad m, ToSources a)
                   -> a
                   -> m Pandoc
 readHtmlWithDepth depth opts inp = do
-  let tags = stripPrefixes $ canonicalizeTags $
+  let tags = forceTags $ stripPrefixes $ canonicalizeTags $
              parseTagsOptions parseOptions{ optTagPosition = True }
              (sourcesToText $ toSources inp)
       parseDoc = do
@@ -123,6 +123,20 @@ extractMain bs =
    getMain b@(Div (_,_,kvs) _)
      | Just "main" <- lookup "role" kvs = [b]
    getMain _ = []
+
+-- | Evaluate each tag's fields as the parser reaches it. tagsoup builds
+-- them lazily from its own intermediate data, which would otherwise stay
+-- alive until the whole document has been converted.
+forceTags :: [Tag Text] -> [Tag Text]
+forceTags = foldr (\t ts -> forceTag t `seq` (t : ts)) []
+ where
+  forceTag t = case t of
+    TagOpen n as   -> n `seq` foldr (\(k, v) r -> k `seq` v `seq` r) () as
+    TagClose n     -> n `seq` ()
+    TagText x      -> x `seq` ()
+    TagComment x   -> x `seq` ()
+    TagWarning x   -> x `seq` ()
+    TagPosition r c -> r `seq` c `seq` ()
 
 -- Strip namespace prefixes on tags (not attributes)
 stripPrefixes :: [Tag Text] -> [Tag Text]
