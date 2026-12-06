@@ -123,6 +123,8 @@ readDocx opts bytes =
                   "couldn't unpack docx container: " <> T.pack err
 
 data DState = DState { docxAnchorMap :: M.Map T.Text T.Text
+                     -- how many keys of docxAnchorMap map to each value
+                     , docxAnchorValues :: M.Map T.Text Int
                      , docxAnchorSet :: Set.Set T.Text
                      , docxImmedPrevAnchor :: Maybe T.Text
                      , docxMediaBag  :: MediaBag
@@ -140,8 +142,19 @@ data DState = DState { docxAnchorMap :: M.Map T.Text T.Text
                      , docxOpenListLevels :: [(Integer, T.Text, T.Text)]
                      }
 
+-- | Map an anchor to an identifier, keeping 'docxAnchorValues' in sync.
+insertAnchor :: T.Text -> T.Text -> DState -> DState
+insertAnchor k v s =
+  s { docxAnchorMap = M.insert k v (docxAnchorMap s)
+    , docxAnchorValues = M.insertWith (+) v 1 $
+        case M.lookup k (docxAnchorMap s) of
+          Just old -> M.update (\n -> if n <= 1 then Nothing else Just (n - 1))
+                        old (docxAnchorValues s)
+          Nothing  -> docxAnchorValues s }
+
 instance Default DState where
   def = DState { docxAnchorMap = M.empty
+               , docxAnchorValues = M.empty
                , docxAnchorSet = mempty
                , docxImmedPrevAnchor = Nothing
                , docxMediaBag  = mempty
@@ -459,7 +472,7 @@ parPartToInlines' (BookMark _ anchor) =
     -- get whether we're in a header.
     inHdrBool <- asks docxInHeaderBlock
     -- Get the anchor map.
-    anchorMap <- gets docxAnchorMap
+    anchorValues <- gets docxAnchorValues
     -- We don't want to rewrite if we're in a header, since we'll take
     -- care of that later, when we make the header anchor. If the
     -- bookmark were already in uniqueIdent form, this would lead to a
@@ -471,17 +484,16 @@ parPartToInlines' (BookMark _ anchor) =
     immedPrevAnchor <- gets docxImmedPrevAnchor
     case immedPrevAnchor of
       Just prevAnchor | not inHdrBool -> do
-        (modify $ \s -> s { docxAnchorMap = M.insert anchor prevAnchor anchorMap})
+        modify $ insertAnchor anchor prevAnchor
         return mempty
       _ -> do
         exts <- asks (readerExtensions . docxOptions)
         let newAnchor =
-              if not inHdrBool && anchor `elem` M.elems anchorMap
-              then uniqueIdent exts [Str anchor]
-                     (Set.fromList $ M.elems anchorMap)
+              if not inHdrBool && anchor `M.member` anchorValues
+              then uniqueIdent exts [Str anchor] (M.keysSet anchorValues)
               else anchor
         unless inHdrBool
-          (modify $ \s -> s { docxAnchorMap = M.insert anchor newAnchor anchorMap})
+          (modify $ insertAnchor anchor newAnchor)
         return $ spanWith (newAnchor, ["anchor"], []) mempty
 parPartToInlines' (Drawing fp title alt bs ext) = do
   (lift . lift) $ P.insertMedia fp Nothing bs
@@ -618,25 +630,25 @@ makeHeaderAnchor' :: PandocMonad m => Block -> DocxContext m Block
 makeHeaderAnchor' (Header n (ident, classes, kvs) ils)
   | (c:_) <- filter isAnchorSpan ils
   , (Span (anchIdent, ["anchor"], _) cIls) <- c = do
-    hdrIDMap <- gets docxAnchorMap
+    usedIds <- gets (M.keysSet . docxAnchorValues)
     exts <- asks (readerExtensions . docxOptions)
     let newIdent = if T.null ident
-                   then uniqueIdent exts ils (Set.fromList $ M.elems hdrIDMap)
+                   then uniqueIdent exts ils usedIds
                    else ident
         newIls = concatMap f ils where f il | il == c   = cIls
                                             | otherwise = [il]
-    modify $ \s -> s {docxAnchorMap = M.insert anchIdent newIdent hdrIDMap}
+    modify $ insertAnchor anchIdent newIdent
     makeHeaderAnchor' $ Header n (newIdent, classes, kvs) newIls
 -- Otherwise we just give it a name, and register that name (associate
 -- it with itself.)
 makeHeaderAnchor' (Header n (ident, classes, kvs) ils) =
   do
-    hdrIDMap <- gets docxAnchorMap
+    usedIds <- gets (M.keysSet . docxAnchorValues)
     exts <- asks (readerExtensions . docxOptions)
     let newIdent = if T.null ident
-                   then uniqueIdent exts ils (Set.fromList $ M.elems hdrIDMap)
+                   then uniqueIdent exts ils usedIds
                    else ident
-    modify $ \s -> s {docxAnchorMap = M.insert newIdent newIdent hdrIDMap}
+    modify $ insertAnchor newIdent newIdent
     return $ Header n (newIdent, classes, kvs) ils
 makeHeaderAnchor' blk = return blk
 
