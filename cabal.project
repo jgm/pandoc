@@ -10,7 +10,7 @@ constraints: skylighting-format-blaze-html >= 0.1.2.2,
 source-repository-package
   type: git
   location: https://github.com/jgm/pandoc-types.git
-  tag: 538fa8dadd1188d349b6b9908323a1ddb2c2eaab
+  tag: a1b99a41a380b3a8f53dd6ef3b3883ba2e2af813
 
 source-repository-package
   type: git
