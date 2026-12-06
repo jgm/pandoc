@@ -115,7 +115,7 @@ data ReaderEnv = ReaderEnv { envNotes         :: Notes
                            , envTableStyles   :: TableStyleMap
                            , envLocation      :: DocumentLocation
                            , envDocXmlPath    :: FilePath
-                           , envTextWidth     :: Int
+                           , envTextWidth     :: !Int
                            }
                deriving Show
 
@@ -300,15 +300,15 @@ data TrackedChange = TrackedChange ChangeType ChangeInfo
 data Justification = JustifyBoth | JustifyLeft | JustifyRight | JustifyCenter
   deriving (Show, Eq)
 
-data ParagraphStyle = ParagraphStyle { pStyle        :: [ParStyle]
-                                     , indentation   :: Maybe ParIndentation
-                                     , justification :: Maybe Justification
-                                     , numbered      :: Bool
-                                     , dropCap       :: Bool
-                                     , pChange       :: Maybe TrackedChange
-                                     , pBidi         :: Maybe Bool
-                                     , pKeepNext     :: Bool
-                                     , pBottomBorder :: Bool
+data ParagraphStyle = ParagraphStyle { pStyle        :: ![ParStyle]
+                                     , indentation   :: !(Maybe ParIndentation)
+                                     , justification :: !(Maybe Justification)
+                                     , numbered      :: !Bool
+                                     , dropCap       :: !Bool
+                                     , pChange       :: !(Maybe TrackedChange)
+                                     , pBidi         :: !(Maybe Bool)
+                                     , pKeepNext     :: !Bool
+                                     , pBottomBorder :: !Bool
                                      }
                       deriving Show
 

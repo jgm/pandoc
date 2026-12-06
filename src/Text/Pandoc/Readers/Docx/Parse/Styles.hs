@@ -110,25 +110,25 @@ data CharStyle = CharStyle { cStyleId   :: CharStyleId
                            , cStyleData :: RunStyle
                            } deriving (Show)
 
-data RunStyle = RunStyle { isBold         :: Maybe Bool
-                         , isBoldCTL      :: Maybe Bool
-                         , isItalic       :: Maybe Bool
-                         , isItalicCTL    :: Maybe Bool
-                         , isSmallCaps    :: Maybe Bool
-                         , isStrike       :: Maybe Bool
-                         , isDoubleStrike :: Maybe Bool
-                         , isRTL          :: Maybe Bool
-                         , isForceCTL     :: Maybe Bool
-                         , rHighlight     :: Maybe Text
-                         , rVertAlign     :: Maybe VertAlign
-                         , rUnderline     :: Maybe Text
-                         , rParentStyle   :: Maybe CharStyle
+data RunStyle = RunStyle { isBold         :: !(Maybe Bool)
+                         , isBoldCTL      :: !(Maybe Bool)
+                         , isItalic       :: !(Maybe Bool)
+                         , isItalicCTL    :: !(Maybe Bool)
+                         , isSmallCaps    :: !(Maybe Bool)
+                         , isStrike       :: !(Maybe Bool)
+                         , isDoubleStrike :: !(Maybe Bool)
+                         , isRTL          :: !(Maybe Bool)
+                         , isForceCTL     :: !(Maybe Bool)
+                         , rHighlight     :: !(Maybe Text)
+                         , rVertAlign     :: !(Maybe VertAlign)
+                         , rUnderline     :: !(Maybe Text)
+                         , rParentStyle   :: !(Maybe CharStyle)
                          }
                 deriving Show
 
-data ParIndentation = ParIndentation { leftParIndent    :: Maybe Integer
-                                     , rightParIndent   :: Maybe Integer
-                                     , hangingParIndent :: Maybe Integer}
+data ParIndentation = ParIndentation { leftParIndent    :: !(Maybe Integer)
+                                     , rightParIndent   :: !(Maybe Integer)
+                                     , hangingParIndent :: !(Maybe Integer)}
                       deriving Show
 
 data ParStyle = ParStyle { headingLev    :: Maybe (ParaStyleName, Int)
