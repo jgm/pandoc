@@ -39,7 +39,7 @@ extra-deps:
 - git: https://github.com/jgm/doctemplates.git
   commit: 09736217ba074a282c704940a6f8cd95352ae33a
 - git: https://github.com/jgm/texmath.git
-  commit: 95bb349fc9aafc06db688934e4a94d01cfbc8825
+  commit: e28ac2411c2fc9190b96ca1439b5295f99b04b05
 - git: https://github.com/jgm/commonmark-hs.git
   commit: ceb108ac8d2e8483adcf9258f8b145b7167156e3
   subdirs: [commonmark, commonmark-pandoc]
