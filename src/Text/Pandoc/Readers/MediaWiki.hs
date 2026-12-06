@@ -371,7 +371,7 @@ cellsep = try $ do
   c <- oneOf "|!"
   when (col > 1) $ void $ char c
   notFollowedBy (oneOf "-}")
-  attribs <- option [] (parseAttrs <* skipMany spaceChar <* char '|')
+  attribs <- option [] (try (parseAttrs <* skipMany spaceChar <* char '|'))
   skipMany spaceChar
   pure attribs
 
