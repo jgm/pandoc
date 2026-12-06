@@ -25,7 +25,8 @@ extra-deps:
 - skylighting-core-0.16
 - typst-symbols-0.3
 - zip-archive-0.5
-- doclayout-0.6
+- git: https://github.com/jgm/doclayout.git
+  commit: ffec40296d74dc8841a9bd1520cf57a7e2a61eb5
 - asciidoc-0.1.1.1
 - yamlet-1.0.0.1
 - yamlet-aeson-1.0.0.1
