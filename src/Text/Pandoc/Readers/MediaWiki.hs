@@ -386,7 +386,12 @@ tableCaption = try $ do
     many (notFollowedBy (void cellsep <|> rowsep) *> inline)
 
 tableRow :: PandocMonad m => MWParser m [([Double], Cell)]
-tableRow = try $ skipMany htmlComment *> many tableCell
+tableRow = try $ skipMany htmlComment *> many (tableCell <|> templateCell)
+ where
+   templateCell = do
+     raw <- template
+     return $ ([0.0], B.cellWith (toAttr []) AlignDefault 1 1
+                (B.rawBlock "mediawiki" raw))
 
 -- multiple widths because cell might have colspan
 tableCell :: PandocMonad m => MWParser m ([Double], Cell)
@@ -394,7 +399,9 @@ tableCell = try $ do
   attribs <- cellsep
   pos' <- getPosition
   ls <- T.concat <$> many (notFollowedBy (void cellsep <|> rowsep <|> tableEnd) *>
-                            ((snd <$> withRaw table) <|> countChar 1 anyChar))
+                            (template
+                           <|> (snd <$> withRaw table)
+                           <|> countChar 1 anyChar))
   bs <- parseFromString (do setPosition pos'
                             mconcat <$> many block) ls
   let align = case lookup "align" attribs of
