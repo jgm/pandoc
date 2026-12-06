@@ -60,7 +60,7 @@ common common-options
 
 common common-executable
   import:           common-options
-  ghc-options:      -rtsopts -with-rtsopts=-A8m
+  ghc-options:      -rtsopts "-with-rtsopts=-A8m -O64m"
 
 executable pandoc
   import:          common-executable
