@@ -295,7 +295,8 @@ table = do
   tableStart
   styles <- option [] $
                parseAttrs <* skipMany spaceChar <* optional (char '|')
-  skipMany spaceChar
+  skipSpaces
+  skipMany htmlComment
   optional $ template >> skipMany spaceChar
   optional blanklines
   let tableWidth = case lookup "width" styles of
