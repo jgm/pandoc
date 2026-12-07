@@ -36,7 +36,7 @@ extra-deps:
 - git: https://github.com/jgm/citeproc.git
   commit: 4300a46bee141e83761e63254bd48225d66128fb
 - git: https://github.com/jgm/pandoc-types.git
-  commit: a1b99a41a380b3a8f53dd6ef3b3883ba2e2af813
+  commit: f60c6c2788960ed6d5998270da3c1a79706b2c51
 - git: https://github.com/jgm/doctemplates.git
   commit: 09736217ba074a282c704940a6f8cd95352ae33a
 - git: https://github.com/jgm/texmath.git
