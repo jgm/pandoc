@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fexpose-all-unfoldings #-}
 {-# LANGUAGE FlexibleContexts           #-}
 {-# LANGUAGE OverloadedStrings          #-}
 {- |
