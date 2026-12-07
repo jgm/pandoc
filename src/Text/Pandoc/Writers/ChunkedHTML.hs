@@ -38,7 +38,8 @@ import Text.Pandoc.Writers.Shared (defField)
 import Data.Aeson (toJSON, encode)
 import System.FilePath (isRelative, normalise)
 import Data.List (isInfixOf)
-import Text.Pandoc.Walk (walkM)
+import Text.Pandoc.Walk (walk, walkM)
+import qualified Data.Set as Set
 import Text.Pandoc.Builder (setMeta)
 import Text.Pandoc.Templates (compileTemplate, WithDefaultPartials(..))
 import Control.Monad.Except (throwError)
@@ -53,7 +54,8 @@ writeChunkedHTML opts (Pandoc meta blocks) = do
   epochtime <- floor <$> getPOSIXTime
   let toMediaEntry (fp, _mt, bs) = toEntry fp epochtime bs
   mediaEntries <- map toMediaEntry . mediaItems <$> getMediaBag
-  let chunkedDoc = splitIntoChunks (writerChunkTemplate opts)
+  let chunkedDoc = addIdPrefix (writerIdentifierPrefix opts) $
+                   splitIntoChunks (writerChunkTemplate opts)
                      True
                      (Just 1)
                      (writerSplitLevel opts)
@@ -106,6 +108,28 @@ writeChunkedHTML opts (Pandoc meta blocks) = do
                  (sitemap : entries ++ mediaEntries)
   return $ fromArchive archive
 
+
+-- The HTML writer adds the identifier prefix to links of the form
+-- @#ident@, but not to links of the form @chunk.html#ident@ that
+-- result from splitting the document into chunks, so we add it here
+-- (#12200).
+addIdPrefix :: Text -> ChunkedDoc -> ChunkedDoc
+addIdPrefix prefix chunkedDoc
+  | T.null prefix = chunkedDoc
+  | otherwise =
+      chunkedDoc{ chunkedTOC = fmap (\s -> s{ secPath = fixPath (secPath s) })
+                                 (chunkedTOC chunkedDoc)
+                , chunkedChunks = map (walk fixLink) (chunkedChunks chunkedDoc) }
+ where
+  paths = Set.fromList $ map (T.pack . chunkPath) (chunkedChunks chunkedDoc)
+  fixPath src =
+    case T.breakOn "#" src of
+      (p, frag) | Just ('#', ident) <- T.uncons frag
+                , p `Set.member` paths
+                -> p <> "#" <> prefix <> ident
+      _ -> src
+  fixLink (Link attr ils (src, tit)) = Link attr ils (fixPath src, tit)
+  fixLink il = il
 
 -- We include in the zip only local media that is in the working directory
 -- or below.
