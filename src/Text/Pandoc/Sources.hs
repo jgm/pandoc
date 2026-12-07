@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fexpose-all-unfoldings #-}
 {-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE FlexibleContexts #-}

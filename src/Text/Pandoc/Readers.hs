@@ -191,6 +191,7 @@ readers = [("native"       , TextReader readNative)
 
 -- | Retrieve reader, extensions based on format spec (format+extensions).
 getReader :: PandocMonad m => Format.FlavoredFormat -> m (Reader m, Extensions)
+{-# SPECIALIZE getReader :: Format.FlavoredFormat -> PandocIO (Reader PandocIO, Extensions) #-}
 getReader flvrd = do
   let readerName = Format.formatName flvrd
   case lookup readerName readers of

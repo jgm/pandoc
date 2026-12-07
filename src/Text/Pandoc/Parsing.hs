@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fexpose-all-unfoldings #-}
 {- |
    Module      : Text.Pandoc.Parsing
    Copyright   : Copyright (C) 2006-2024 John MacFarlane

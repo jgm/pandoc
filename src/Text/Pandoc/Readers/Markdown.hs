@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fspecialise-aggressively #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE BangPatterns        #-}
 {-# LANGUAGE FlexibleContexts    #-}
@@ -42,6 +43,7 @@ import Text.HTML.TagSoup hiding (Row)
 import Text.Pandoc.Builder (Blocks, Inlines)
 import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Class.PandocMonad (PandocMonad (..), report)
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Text.Pandoc.Definition as Pandoc
 import Text.Pandoc.Emoji (emojiToInline)
 import Safe.Foldable (maximumBounded)
@@ -69,6 +71,7 @@ readMarkdown :: (PandocMonad m, ToSources a)
              => ReaderOptions -- ^ Reader options
              -> a             -- ^ Input
              -> m Pandoc
+{-# SPECIALIZE readMarkdown :: ToSources a => ReaderOptions -> a -> PandocIO Pandoc #-}
 readMarkdown opts s = do
   parsed <- readWithM parseMarkdown def{ stateOptions = opts }
                 (ensureFinalNewlines 3 (toSources s))
