@@ -32,8 +32,8 @@ writeOPML opts (Pandoc meta blocks) = do
   let colwidth = wrapColumns opts
       meta' = B.setMeta "date" (B.str $ convertDate $ docDate meta) meta
   metadata <- metaToContext opts
-              (fmap literal . writeMarkdown' opts . Pandoc nullMeta)
-              (\ils -> literal . T.stripEnd <$>
+              (fmap (literal . escapeStringForXML) . writeMarkdown' opts . Pandoc nullMeta)
+              (\ils -> literal . escapeStringForXML . T.stripEnd <$>
                 writeMarkdown' opts (Pandoc nullMeta [Plain ils]))
               meta'
   let blocks' = makeSections False (Just 1) blocks
