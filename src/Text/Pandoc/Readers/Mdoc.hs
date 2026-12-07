@@ -301,6 +301,7 @@ parseSynopsisSection :: PandocMonad m => MdocParser m Blocks
 parseSynopsisSection = do
   sec <- currentSection <$> getState
   guard $ sec == ShSynopsis
+  notFollowedBy' sectionEnd
   parseSynopsis sectionEnd
 
 parseMiniSynopsis :: PandocMonad m => MdocParser m Blocks
