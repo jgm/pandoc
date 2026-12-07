@@ -24,7 +24,8 @@ module Text.Pandoc.Readers.Markdown (
 import Control.Monad
 import Control.Monad.Except (throwError)
 import qualified Data.Bifunctor as Bifunctor
-import Data.Char (isAlphaNum, isDigit, isLetter, isPunctuation, isSpace)
+import Data.Char (isAlphaNum, isAsciiLower, isAsciiUpper, isDigit, isLetter,
+                  isPunctuation, isSpace)
 import Data.List (transpose, elemIndex, sortOn)
 import qualified Data.List as L
 import qualified Data.Map as M
@@ -139,6 +140,20 @@ isBulletListMarker '*' = True
 isBulletListMarker '+' = True
 isBulletListMarker '-' = True
 isBulletListMarker _   = False
+
+-- | Whether the line is indented, and its first non-space character.
+lineStart :: Sources -> (Bool, Maybe Char)
+lineStart (Sources ((_, t) : _)) =
+  (maybe True (isSpaceOrTab . fst) (T.uncons t),
+   fst <$> T.uncons (T.dropWhile isSpaceOrTab t))
+lineStart _ = (True, Nothing)
+
+isSpaceOrTab :: Char -> Bool
+isSpaceOrTab c = c == ' ' || c == '\t'
+
+isOrderedListStartChar :: Char -> Bool
+isOrderedListStartChar c =
+  isAsciiLower c || isAsciiUpper c || isDigit c || c == '(' || c == '#' || c == '@'
 
 isHruleChar :: Char -> Bool
 isHruleChar '*' = True
@@ -489,28 +504,32 @@ parseBlocks = mconcat <$> manyTill block eof
 
 block :: PandocMonad m => MarkdownParser m (F Blocks)
 block = do
-  res <- choice [ mempty <$ blanklines
-               , codeBlockFenced
-               , yamlMetaBlock'
+  inp <- getInput
+  let (indented, firstChar) = lineStart inp
+      onlyIf ok p = if ok then p else mzero
+      startingWith ok = onlyIf (maybe True ok firstChar)
+  res <- choice [ startingWith (== '\n') (mempty <$ blanklines)
+               , startingWith (`elem` ['`', '~']) codeBlockFenced
+               , startingWith (== '-') yamlMetaBlock'
                -- note: bulletList needs to be before header because of
                -- the possibility of empty list items: -
-               , bulletList
-               , divHtml
-               , divFenced
+               , startingWith isBulletListMarker bulletList
+               , startingWith (== '<') divHtml
+               , startingWith (== ':') divFenced
                , header
                , lhsCodeBlock
-               , htmlBlock
-               , table
-               , codeBlockIndented
-               , rawTeXBlock
-               , lineBlock
-               , blockQuote
-               , hrule
-               , orderedList
+               , startingWith (== '<') htmlBlock
+               , onlyIf (mayStartTable inp) table
+               , onlyIf indented codeBlockIndented
+               , startingWith (== '\\') rawTeXBlock
+               , startingWith (== '|') lineBlock
+               , startingWith (== '>') blockQuote
+               , startingWith isHruleChar hrule
+               , startingWith isOrderedListStartChar orderedList
                , definitionList
-               , noteBlock
-               , referenceKey
-               , abbrevKey
+               , startingWith (== '[') noteBlock
+               , startingWith (== '[') referenceKey
+               , startingWith (== '*') abbrevKey
                , para
                , plain
                ] <?> "block"
@@ -1525,6 +1544,19 @@ scanForPipe = do
   case T.break (\c -> c == '\n' || c == '|') ln of
        (_, T.uncons -> Just ('|', _)) -> return ()
        _                              -> mzero
+
+-- | False if no kind of table or table caption can start here.
+mayStartTable :: Sources -> Bool
+mayStartTable (Sources ((_, t) : more))
+  | T.null rest2, not (null more) = True  -- can't see the next line
+  | otherwise = startsWithOneOf "-+|:Tt" line1 || T.any (== '|') line1 ||
+                startsWithOneOf "-+|:=" line2
+ where
+  (line1, rest1) = T.break (== '\n') t
+  (line2, rest2) = T.break (== '\n') (T.drop 1 rest1)
+  startsWithOneOf cs l = maybe False ((`elem` (cs :: String)) . fst)
+                           (T.uncons (T.dropWhile isSpaceOrTab l))
+mayStartTable _ = True
 
 table :: PandocMonad m => MarkdownParser m (F Blocks)
 table = try $ do
