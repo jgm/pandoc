@@ -50,11 +50,14 @@ import Text.Parsec.Prim (mkPT, Consumed(..), Reply(..), State(..))
 import Text.Parsec.Error (ParseError, newErrorMessage, Message(SysUnExpect))
 import Text.Parsec.Pos as P
 import Data.Text (Text)
+import Data.Text.Internal (Text(..), text)
+import Data.Text.Unsafe (iter, Iter(..))
 import qualified Data.Text as T
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
 import Data.Char (isSpace, isLetter, isAlphaNum, isDigit, isHexDigit)
 import Data.String (IsString(..))
+import GHC.Exts (inline)
 import qualified Data.List.NonEmpty as NonEmpty
 
 -- | A list of inputs labeled with source positions.  It is assumed
@@ -63,11 +66,21 @@ newtype Sources = Sources { unSources :: [(SourcePos, Text)] }
   deriving (Show, Semigroup, Monoid)
 
 instance Monad m => Stream Sources m Char where
-  uncons (Sources []) = return Nothing
-  uncons (Sources ((pos,t):rest)) =
-    case T.uncons t of
-      Nothing -> uncons (Sources rest)
-      Just (c,t') -> return $ Just (c, Sources ((pos,t'):rest))
+  uncons s = return (unconsSources s)
+  {-# INLINE uncons #-}
+
+unconsSources :: Sources -> Maybe (Char, Sources)
+unconsSources (Sources ((pos,t):rest))
+  | Just (c,t') <- T.uncons t = let !t'' = t' in Just (c, Sources ((pos,t''):rest))
+unconsSources s = unconsSlow s
+{-# INLINE unconsSources #-}
+
+unconsSlow :: Sources -> Maybe (Char, Sources)
+unconsSlow (Sources []) = Nothing
+unconsSlow (Sources ((pos,t):rest)) =
+  case T.uncons t of
+    Nothing -> unconsSlow (Sources rest)
+    Just (c,t') -> let !t'' = t' in Just (c, Sources ((pos,t''):rest))
 
 instance IsString Sources where
   fromString s = Sources [(P.initialPos "", T.pack (filter (/='\r') s))]
@@ -169,20 +182,20 @@ satisfy f = P.tokenPrim show updateSourcePos matcher
 -- ('satisfy' f)@ (including source position and error behavior), but
 -- faster, because it processes whole chunks of text at a time.
 takeWhileP :: Monad m => (Char -> Bool) -> ParsecT Sources u m Text
-takeWhileP f = mkPT $ \st ->
+takeWhileP f = inline mkPT $ \st -> return $
   case spanSources f st of
     (t, st', err)
-      | T.null t  -> return (Empty (return (Ok t st' err)))
-      | otherwise -> return (Consumed (return (Ok t st' err)))
+      | T.null t  -> Empty (return (Ok t st' err))
+      | otherwise -> Consumed (return (Ok t st' err))
 
 -- | Like 'takeWhileP', but requires at least one matching character.
 -- Equivalent to @'Data.Text.pack' \<$> 'P.many1' ('satisfy' f)@.
 takeWhile1P :: Monad m => (Char -> Bool) -> ParsecT Sources u m Text
-takeWhile1P f = mkPT $ \st ->
+takeWhile1P f = inline mkPT $ \st -> return $
   case spanSources f st of
     (t, st', err)
-      | T.null t  -> return (Empty (return (Error err)))
-      | otherwise -> return (Consumed (return (Ok t st' err)))
+      | T.null t  -> Empty (return (Error err))
+      | otherwise -> Consumed (return (Ok t st' err))
 
 -- Consume characters matching the predicate from the beginning of
 -- the input, returning the consumed text, the updated parser state,
@@ -191,7 +204,20 @@ takeWhile1P f = mkPT $ \st ->
 spanSources :: (Char -> Bool)
             -> State Sources u
             -> (Text, State Sources u, ParseError)
-spanSources f (State (Sources input0) pos0 usr) = go pos0 input0 []
+spanSources f st@(State (Sources input0) pos0 usr) =
+  case input0 of
+    (p, t) : rest
+      | not (T.null t) ->
+          case spanStrict f t of
+            (pre, post)
+              | T.null pre ->
+                  ("", st, unexpectedAt pos0 t)
+              | not (T.null post) ->
+                  let !pos' = advancePos pos0 pre
+                      !st' = State (Sources ((p, post) : rest)) pos' usr
+                  in (pre, st', unexpectedAt pos' post)
+            _ -> go pos0 input0 []
+    _ -> go pos0 input0 []
  where
   -- pos and committed are the position and input after the last
   -- consumed character (uncons drops leading empty chunks only when a
@@ -199,11 +225,11 @@ spanSources f (State (Sources input0) pos0 usr) = go pos0 input0 []
   -- stop at a chunk boundary).
   go !pos committed acc =
     case dropWhile (T.null . snd) committed of
-      [] -> stop pos committed acc ""
+      [] -> stop pos committed acc Nothing
       (p, t) : rest ->
-        case T.span f t of
+        case spanStrict f t of
           (pre, post)
-            | T.null pre -> stop pos committed acc (show (T.head t))
+            | T.null pre -> stop pos committed acc (Just t)
             | T.null post ->
                 -- consumed the whole chunk: as with 'satisfy', the
                 -- position jumps to the stored position of the next
@@ -214,15 +240,30 @@ spanSources f (State (Sources input0) pos0 usr) = go pos0 input0 []
                 in go pos' ((p, post) : rest) (pre : acc)
             | otherwise ->
                 let pos' = advancePos pos pre
-                in stop pos' ((p, post) : rest) (pre : acc)
-                        (show (T.head post))
-  stop pos committed acc msg =
-    ( case acc of
-        []  -> mempty
-        [t] -> t
-        _   -> T.concat (reverse acc)
-    , State (Sources committed) pos usr
-    , newErrorMessage (SysUnExpect msg) pos )
+                in stop pos' ((p, post) : rest) (pre : acc) (Just post)
+  stop !pos committed acc msg =
+    let !t = case acc of
+               []  -> mempty
+               [t1] -> t1
+               _   -> T.concat (reverse acc)
+        !st' = State (Sources committed) pos usr
+    in (t, st', unexpectedAtM pos msg)
+
+unexpectedAt :: SourcePos -> Text -> ParseError
+unexpectedAt pos t = newErrorMessage (SysUnExpect (show (T.head t))) pos
+
+unexpectedAtM :: SourcePos -> Maybe Text -> ParseError
+unexpectedAtM pos Nothing = newErrorMessage (SysUnExpect "") pos
+unexpectedAtM pos (Just t) = unexpectedAt pos t
+
+spanStrict :: (Char -> Bool) -> Text -> (Text, Text)
+spanStrict p t@(Text arr off len) = (text arr off k, text arr (off+k) (len-k))
+  where
+    !k = loop 0
+    loop !i | i >= len = i
+            | otherwise = case iter t i of
+                Iter c d -> if p c then loop (i+d) else i
+{-# INLINE spanStrict #-}
 
 -- Advance a source position over a stretch of text, using the same
 -- position updates as the 'UpdateSourcePos' instance for 'Sources'.
