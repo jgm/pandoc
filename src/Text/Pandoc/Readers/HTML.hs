@@ -1201,6 +1201,9 @@ htmlInBalanced f = try $ do
   case ts of
     (TagPosition sr sc : t@(TagOpen tn _) : rest) -> do
        guard $ f t
+       -- void elements have no closing tag; without this check we'd
+       -- scan to the end of the input looking for one (quadratic).
+       guard $ not $ tn `Set.member` voidTags
        guard $ not $ hasTagWarning (t : take 1 rest)
        case htmlInBalanced' tn (t:rest) of
             []  -> mzero
