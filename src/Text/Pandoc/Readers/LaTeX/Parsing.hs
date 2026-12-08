@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fexpose-all-unfoldings #-}
 {-# LANGUAGE FlexibleInstances     #-}
 {-# LANGUAGE FlexibleContexts      #-}
 {-# LANGUAGE LambdaCase            #-}
@@ -26,6 +27,8 @@ module Text.Pandoc.Readers.LaTeX.Parsing
   , defaultLaTeXState
   , LP
   , LaTeXEnv(..)
+  , EnvT
+  , runEnvT
   , emptyLaTeXEnv
   , askEnv
   , TokStream(..)
@@ -103,9 +106,9 @@ module Text.Pandoc.Readers.LaTeX.Parsing
 
 import Control.Applicative (many, (<|>))
 import Control.Monad
-import Control.Monad.Except (throwError)
-import Control.Monad.Reader (ReaderT, ask, runReaderT)
-import Control.Monad.Trans (lift)
+import Control.Monad.Except (MonadError (..))
+import Control.Monad.Trans (MonadTrans (..))
+import GHC.Exts (oneShot)
 import Data.Char (chr, isAlphaNum, isDigit, isLetter, ord)
 import Data.Default
 import Data.List (dropWhileEnd, intercalate, isSuffixOf, unfoldr)
@@ -120,7 +123,7 @@ import qualified Data.Text as T
 import Text.Pandoc.Builder
 import Text.Pandoc.Class.PandocMonad (PandocMonad, report)
 import Text.Pandoc.Error
-         (PandocError (PandocMacroLoop))
+         (PandocError (..))
 import Text.Pandoc.Logging
 import Text.Pandoc.Options
 import Text.Pandoc.Parsing hiding (blankline, many, mathDisplay, mathInline,
@@ -294,10 +297,34 @@ instance Monoid TokStream where
   mappend = (<>)
 
 instance Monad m => Stream TokStream m Tok where
-  uncons (TokStream _ []) = return Nothing
-  uncons (TokStream _ (t:ts)) = return $ Just (t, TokStream False ts)
+  uncons s = return (unconsTokStream s)
 
-type LP m = ParsecT TokStream LaTeXState (ReaderT (LaTeXEnv m) m)
+unconsTokStream :: TokStream -> Maybe (Tok, TokStream)
+unconsTokStream (TokStream _ []) = Nothing
+unconsTokStream (TokStream _ (t:ts)) = Just (t, TokStream False ts)
+
+type LP m = ParsecT TokStream LaTeXState (EnvT (LaTeXEnv m) m)
+
+-- | A reader monad whose binds are marked 'oneShot', so that GHC does
+-- not share work across the environment argument.
+newtype EnvT r m a = EnvT { runEnvT :: r -> m a }
+
+instance Functor m => Functor (EnvT r m) where
+  fmap f (EnvT g) = EnvT $ oneShot $ \r -> fmap f (g r)
+
+instance Applicative m => Applicative (EnvT r m) where
+  pure x = EnvT $ oneShot $ \_ -> pure x
+  EnvT f <*> EnvT g = EnvT $ oneShot $ \r -> f r <*> g r
+
+instance Monad m => Monad (EnvT r m) where
+  EnvT g >>= k = EnvT $ oneShot $ \r -> g r >>= \x -> runEnvT (k x) r
+
+instance MonadTrans (EnvT r) where
+  lift m = EnvT $ oneShot $ \_ -> m
+
+instance MonadError PandocError m => MonadError PandocError (EnvT r m) where
+  throwError = lift . throwError
+  catchError (EnvT g) h = EnvT $ \r -> catchError (g r) (\e -> runEnvT (h e) r)
 
 -- | Environment holding the command dispatch tables.  Because these
 -- tables have types that mention the parser monad, they cannot be
@@ -316,7 +343,7 @@ emptyLaTeXEnv = LaTeXEnv mempty mempty mempty
 
 -- | Retrieve the command dispatch tables.
 askEnv :: Monad m => LP m (LaTeXEnv m)
-askEnv = lift ask
+askEnv = lift (EnvT return)
 
 withVerbatimMode :: PandocMonad m => LP m a -> LP m a
 withVerbatimMode parser = do
@@ -341,13 +368,13 @@ rawLaTeXParser lenv toks parser valParser = do
                       _ -> return ()
   let preparser = setStartPos >> parser
   let rawparser = (,) <$> withRaw valParser <*> getState
-  res' <- lift $ flip runReaderT lenv $
+  res' <- lift $ flip runEnvT lenv $
                  runParserT (withRaw (preparser >> getPosition))
                             lstate "chunk" $ TokStream False toks
   case res' of
        Left _    -> mzero
        Right (endpos, toks') -> do
-         res <- lift $ flip runReaderT lenv $
+         res <- lift $ flip runEnvT lenv $
                        runParserT rawparser lstate' "chunk"
                      $ TokStream False toks'
          case res of
@@ -379,7 +406,7 @@ applyMacros s = (guardDisabled Ext_latex_macros >> return s) <|>
       pstate <- getState
       let lstate = def{ sOptions = extractReaderOptions pstate
                       , sMacros  = extractMacros pstate :| [] }
-      res <- flip runReaderT emptyLaTeXEnv $
+      res <- flip runEnvT emptyLaTeXEnv $
                  runParserT retokenize lstate "math" $
                  TokStream False (tokenize (initialPos "math") s)
       case res of
