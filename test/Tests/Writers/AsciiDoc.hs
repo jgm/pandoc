@@ -46,6 +46,60 @@ tests = [ testGroup "emphasis"
           , testAsciidoc "strong quoted" $
                para (singleQuoted (strong (text "foo"))) =?>
                  "`*foo*'"
+          , testAsciidoctor "emph between words" $
+               para (emph "E" <> "a" <> emph "F") =?>
+                 "__E__a__F__"
+          , testAsciidoctor "emph after word following punctuation" $
+               para (emph "E" <> ".a" <> emph "F") =?>
+                 "_E_.a__F__"
+          , testAsciidoctor "emph after two adjacent Str" $
+               Pandoc nullMeta [Para [Str "a", Str "b", Emph [Str "F"]]] =?>
+                 "ab__F__"
+          , testAsciidoctor "emph after semicolon" $
+               para ("a;" <> emph "F") =?>
+                 "a;__F__"
+          , testAsciidoctor "emph after colon" $
+               para ("a:" <> emph "F") =?>
+                 "a:__F__"
+          , testAsciidoctor "emph after closing brace" $
+               para ("a}" <> emph "F") =?>
+                 "a}__F__"
+          , testAsciidoctor "emph after ampersand" $
+               para ("a&" <> emph "F") =?>
+                 "a&__F__"
+          , testAsciidoctor "strong after semicolon" $
+               para ("a;" <> strong "F") =?>
+                 "a;**F**"
+          , testAsciidoctor "span after semicolon" $
+               para ("a;" <> spanWith ("q",[],[]) "F") =?>
+                 "a;[#q]##F##"
+          , testAsciidoctor "emph after period" $
+               para ("a." <> emph "F") =?>
+                 "a._F_"
+          , testAsciidoctor "emph after double quote" $
+               para ("a\"" <> emph "F") =?>
+                 "a\"_F_"
+          , testAsciidoctor "strong before emph" $
+               para (strong "E" <> emph "F") =?>
+                 "**E**_F_"
+          , testAsciidoctor "emph before strong" $
+               para (emph "E" <> strong "F") =?>
+                 "_E_**F**"
+          , testAsciidoctor "strong inside emph before word" $
+               para (emph (strong "x" <> "y")) =?>
+                 "_**x**y_"
+          , testAsciidoctor "strong at start of emph" $
+               para (emph (strong "x" <> space <> "y")) =?>
+                 "_**x** y_"
+          , testAsciidoctor "strong at end of emph" $
+               para (emph ("y" <> space <> strong "x")) =?>
+                 "_y **x**_"
+          , testAsciidoctor "emph inside plain span after word" $
+               para ("a" <> spanWith nullAttr (emph "F")) =?>
+                 "a__F__"
+          , testAsciidoctor "strikeout between words" $
+               para ("a" <> strikeout "x" <> "b") =?>
+                 "a[line-through]##x##b"
           ]
         , testGroup "blocks"
           [ testAsciidoc "code block without line numbers" $
