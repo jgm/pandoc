@@ -100,6 +100,24 @@ tests = [ testGroup "emphasis"
           , testAsciidoctor "strikeout between words" $
                para ("a" <> strikeout "x" <> "b") =?>
                  "a[line-through]##x##b"
+          , testAsciidoctor "strikeout after word, before space" $
+               para ("x" <> strikeout "a" <> space <> "y") =?>
+                 "x[line-through]##a## y"
+          , testAsciidoctor "strikeout between spaces" $
+               para ("x" <> space <> strikeout "a" <> space <> "y") =?>
+                 "x [line-through]#a# y"
+          , testAsciidoctor "underline between words" $
+               para ("x" <> underline "a" <> "y") =?>
+                 "x[.underline]##a##y"
+          , testAsciidoctor "underline after word, before space" $
+               para ("x" <> underline "a" <> space <> "y") =?>
+                 "x[.underline]##a## y"
+          , testAsciidoctor "small caps between words" $
+               para ("x" <> smallcaps "a" <> "y") =?>
+                 "x[smallcaps]##a##y"
+          , testAsciidoctor "small caps after word, before space" $
+               para ("x" <> smallcaps "a" <> space <> "y") =?>
+                 "x[smallcaps]##a## y"
           ]
         , testGroup "blocks"
           [ testAsciidoc "code block without line numbers" $
