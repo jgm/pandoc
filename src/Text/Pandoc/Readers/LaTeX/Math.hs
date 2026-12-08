@@ -138,14 +138,13 @@ theoremstyle = do
     Just sty -> updateState $ \s -> s{ sLastTheoremStyle = sty }
   return mempty
 
-newtheorem :: PandocMonad m => LP m Blocks
-newtheorem = do
-  number <- option True (False <$ symbol '*')
+newtheorem :: PandocMonad m => Bool -> LP m Blocks
+newtheorem number = do
   name <- untokenize <$> braced
-  series <- option Nothing $ Just . untokenize <$> bracketedToks
+  series <- optional $ guard number *> (untokenize <$> bracketedToks)
   sp
   showName <- braced <|> ((:[]) <$> anyTok)
-  syncTo <- option Nothing $ Just . untokenize <$> bracketedToks
+  syncTo <- optional $ guard number *> (untokenize <$> bracketedToks)
   sty <- sLastTheoremStyle <$> getState
   let spec = TheoremSpec { theoremName = showName
                          , theoremStyle = sty
