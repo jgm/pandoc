@@ -64,7 +64,8 @@ readerBench imgs doc name = either (const Nothing) Just <$>
                     , writerExtensions = wexts
                     , writerTemplate = Just tpl } doc
         return $ bench (T.unpack name)
-               $ nfAppIO (\x -> runBench imgs (r def x)) inp
+               $ nfAppIO (\x -> runBench imgs (r def{readerExtensions = rexts} x))
+                         inp
       (ByteStringReader r, ByteStringWriter w) -> do
         inp <- w def{ writerWrapText = WrapAuto
                     , writerExtensions = wexts
