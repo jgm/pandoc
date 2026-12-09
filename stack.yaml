@@ -32,7 +32,6 @@ extra-deps:
 - yamlet-aeson-1.0.0.1
 - typst-0.12.1
 - ipynb-0.3
-- commonmark-extensions-0.2.8
 - git: https://github.com/jgm/citeproc.git
   commit: 4300a46bee141e83761e63254bd48225d66128fb
 - git: https://github.com/jgm/pandoc-types.git
@@ -42,8 +41,8 @@ extra-deps:
 - git: https://github.com/jgm/texmath.git
   commit: e28ac2411c2fc9190b96ca1439b5295f99b04b05
 - git: https://github.com/jgm/commonmark-hs.git
-  commit: ceb108ac8d2e8483adcf9258f8b145b7167156e3
-  subdirs: [commonmark, commonmark-pandoc]
+  commit: 63823b243d4216fc51fdd77503d4871fe7c5592e
+  subdirs: [commonmark, commonmark-extensions, commonmark-pandoc]
 - git: https://github.com/pandoc/pandoc-lua-marshal.git
   commit: e191efd22f33bc57b8a2ab5831b95987fcce3a6f
 # needed because not yet in nixpkgs:
