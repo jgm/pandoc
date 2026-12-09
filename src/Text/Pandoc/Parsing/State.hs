@@ -26,6 +26,7 @@ module Text.Pandoc.Parsing.State
 where
 
 import Data.Default (Default (def))
+import Data.IntSet (IntSet)
 import Data.Text (Text)
 import Text.Parsec (SourcePos, getState, setState)
 import Text.Pandoc.Builder (Blocks, HasMeta (..), Inlines)
@@ -78,6 +79,9 @@ data ParserState = ParserState
   , stateContainers      :: [Text]        -- ^ parent include files
   , stateLogMessages     :: [LogMessage]  -- ^ log messages
   , stateMarkdownAttribute :: Bool        -- ^ True if in markdown=1 context
+  , stateUnclosedHtml    :: Maybe (Text, IntSet)
+    -- ^ An input text, and the lengths in bytes of what remains of it
+    -- at each HTML element that is never closed
   }
 
 instance Default ParserState where
@@ -167,6 +171,7 @@ defaultParserState = ParserState
   , stateContainers      = []
   , stateLogMessages     = []
   , stateMarkdownAttribute = False
+  , stateUnclosedHtml    = Nothing
   }
 
 type NoteTable = [(Text, Text)]
