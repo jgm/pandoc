@@ -52,7 +52,8 @@ import Text.Pandoc.Logging
 import Text.Pandoc.Options
 import Text.Pandoc.Walk (walk)
 import Text.Pandoc.Parsing hiding (tableCaption)
-import Text.Pandoc.Readers.HTML (htmlInBalanced, htmlTag, isBlockTag,
+import Text.Pandoc.Readers.HTML (htmlInBalanced, htmlElementInBalanced,
+                                 htmlTag, isBlockTag,
                                  isInlineTag, isTextTag)
 import Text.Pandoc.Readers.HTML.TagCategories (voidTags)
 import Text.Pandoc.Readers.LaTeX (applyMacros, rawLaTeXBlock, rawLaTeXInline)
@@ -1177,7 +1178,7 @@ htmlBlock' = try $ do
                 else return $ B.rawBlock "html" first
 
 strictHtmlBlock :: PandocMonad m => MarkdownParser m Text
-strictHtmlBlock = htmlInBalanced (not . isInlineTag)
+strictHtmlBlock = htmlElementInBalanced (not . isInlineTag)
 
 rawVerbatimBlock :: PandocMonad m => MarkdownParser m Text
 rawVerbatimBlock = htmlInBalanced isVerbTag

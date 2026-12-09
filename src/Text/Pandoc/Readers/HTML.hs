@@ -17,6 +17,7 @@ Conversion of HTML to 'Pandoc' document.
 module Text.Pandoc.Readers.HTML ( readHtml
                                 , htmlTag
                                 , htmlInBalanced
+                                , htmlElementInBalanced
                                 , isInlineTag
                                 , isBlockTag
                                 , isTextTag
@@ -1191,7 +1192,23 @@ isCommentTag = tagComment (const True)
 htmlInBalanced :: Monad m
                => (Tag Text -> Bool)
                -> ParsecT Sources st m Text
-htmlInBalanced f = try $ do
+htmlInBalanced = htmlInBalancedWith htmlInBalanced'
+
+-- | Matches an HTML element ending with an explicit closing tag.
+-- Unlike 'htmlInBalanced', this uses HTML's rules for implicitly
+-- closed elements (e.g. a @p@ is closed by another @p@ or a @div@)
+-- to determine the element's extent.  It fails if the element is
+-- implicitly closed or is not closed at all.
+htmlElementInBalanced :: Monad m
+                      => (Tag Text -> Bool)
+                      -> ParsecT Sources st m Text
+htmlElementInBalanced = htmlInBalancedWith htmlElementTags
+
+htmlInBalancedWith :: Monad m
+                   => (Text -> [Tag Text] -> [Tag Text])
+                   -> (Tag Text -> Bool)
+                   -> ParsecT Sources st m Text
+htmlInBalancedWith matchTags f = try $ do
   lookAhead (char '<')
   sources <- getInput
   let ts = canonicalizeTags
@@ -1205,7 +1222,7 @@ htmlInBalanced f = try $ do
        -- scan to the end of the input looking for one (quadratic).
        guard $ not $ tn `Set.member` voidTags
        guard $ not $ hasTagWarning (t : take 1 rest)
-       case htmlInBalanced' tn (t:rest) of
+       case matchTags tn (t:rest) of
             []  -> mzero
             xs  -> case reverse xs of
                         (TagClose _ : TagPosition er ec : _) -> do
@@ -1234,6 +1251,36 @@ htmlInBalanced' tagname ts = fromMaybe [] $ go 0 ts
               (t :) <$> go (n - 1) rest
         go n (t:ts') = (t :) <$> go n ts'
         go _ [] = mzero
+
+-- | Given a list of tags starting with an open tag @tagname@,
+-- returns the tags up to and including the explicit closing tag
+-- for this element, or [] if there isn't one.  A stack of open
+-- elements is maintained, so that elements implicitly closed by
+-- a start tag (according to 'closes') are popped, and an end tag
+-- closes any open elements above the matching one.  If the
+-- element itself is implicitly closed, we stop scanning and
+-- return [].
+htmlElementTags :: Text
+                -> [Tag Text]
+                -> [Tag Text]
+htmlElementTags tagname ts =
+  case ts of
+    (t@TagOpen{} : rest) -> maybe [] (t :) $ go [tagname] rest
+    _ -> []
+  where go :: [Text] -> [Tag Text] -> Maybe [Tag Text]
+        go stack (t@(TagOpen tn' _):rest) =
+          case dropWhile (tn' `closes`) stack of
+            [] -> Nothing -- element implicitly closed
+            stack'
+              | tn' `Set.member` voidTags -> (t :) <$> go stack' rest
+              | otherwise -> (t :) <$> go (tn' : stack') rest
+        go stack (t@(TagClose tn'):rest) =
+          case break (== tn') stack of
+            (_, [_]) -> Just [t] -- closes the element
+            (_, _:stack') -> (t :) <$> go stack' rest
+            (_, []) -> (t :) <$> go stack rest -- unmatched; ignore
+        go stack (t:rest) = (t :) <$> go stack rest
+        go _ [] = Nothing
 
 hasTagWarning :: [Tag Text] -> Bool
 hasTagWarning (TagWarning _:_) = True
