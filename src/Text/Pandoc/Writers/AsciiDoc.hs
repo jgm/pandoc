@@ -28,7 +28,8 @@ module Text.Pandoc.Writers.AsciiDoc (
 import Control.Monad (foldM)
 import Control.Monad.State.Strict
     ( StateT, MonadState(get), gets, modify, evalStateT )
-import Data.Char (isPunctuation, isSpace)
+import Data.Char (GeneralCategory(DecimalNumber, ConnectorPunctuation),
+                  generalCategory, isLetter, isMark)
 #if MIN_VERSION_base(4,19,0)
 import Data.List (delete, intercalate, intersperse, mapAccumL, uncons, sortOn, unsnoc)
 #else
@@ -64,7 +65,11 @@ unsnoc = foldr (\x -> Just . maybe ([], x) (\(~(a, b)) -> (x : a, b))) Nothing
 data WriterState = WriterState { defListMarker       :: Text
                                , orderedListLevel    :: Int
                                , bulletListLevel     :: Int
-                               , intraword           :: Bool
+                               , surroundings        :: (Maybe Char, Maybe Char)
+                               -- ^ characters just before and after the
+                               -- inline being rendered (Nothing at a
+                               -- block boundary), used to choose between
+                               -- constrained and unconstrained marks
                                , autoIds             :: Set.Set Text
                                , legacy              :: Bool
                                , inList              :: Bool
@@ -79,7 +84,7 @@ defaultWriterState :: WriterState
 defaultWriterState = WriterState { defListMarker      = "::"
                                  , orderedListLevel   = 0
                                  , bulletListLevel    = 0
-                                 , intraword          = False
+                                 , surroundings       = (Nothing, Nothing)
                                  , autoIds            = Set.empty
                                  , legacy             = False
                                  , inList             = False
@@ -129,13 +134,16 @@ data EscContext = Normal | InTable
 
 -- | Escape special characters for AsciiDoc.
 escapeString :: EscContext -> Text -> Doc Text
-escapeString context t
+escapeString context = literal . escapeText context
+
+-- | Escape text, as escapeString does, but return plain text.
+escapeText :: EscContext -> Text -> Text
+escapeText context t
   | T.any needsEscape t
-  = literal $
-      case T.foldl' go (False, mempty) t of
+  = case T.foldl' go (False, mempty) t of
         (True, x) -> x <> "++" -- close passthrough context
         (False, x) -> x
-  | otherwise = literal t
+  | otherwise = t
  where
   -- Bool is True when we are in a ++ passthrough context
   go :: (Bool, Text) -> Char -> (Bool, Text)
@@ -546,89 +554,152 @@ blockListToAsciiDoc :: PandocMonad m
 blockListToAsciiDoc opts blocks =
   mconcat `fmap` mapM (blockToAsciiDoc opts) blocks
 
-data SpacyLocation = End | Start
-
 -- | Convert list of Pandoc inline elements to asciidoc.
 inlineListToAsciiDoc :: PandocMonad m =>
                         WriterOptions ->
                         [Inline] ->
                         ADW m (Doc Text)
 inlineListToAsciiDoc opts lst = do
-  oldIntraword <- gets intraword
-  setIntraword False
-  result <- go lst
-  setIntraword oldIntraword
+  outer@(outerBefore, outerAfter) <- gets surroundings
+  isLegacy <- gets legacy
+  parentTableLevel <- gets tableNestingLevel
+  let context = if parentTableLevel > 0 then InTable else Normal
+      edges = map (inlineEdges context isLegacy) lst
+      befores = outerBefore : map (Just . snd) edges
+      afters = drop 1 (map (Just . fst) edges) ++ [outerAfter]
+      renderInline il before after = do
+        setSurroundings (before, after)
+        inlineToAsciiDoc opts il
+  result <- mconcat <$> zipWithM3 renderInline lst befores afters
+  setSurroundings outer
   return result
- where go [] = return empty
-       go (y:x:xs)
-         | not (isSpacy End y) = do
-           y' <- if isSpacy Start x
-                    then inlineToAsciiDoc opts y
-                    else withIntraword $ inlineToAsciiDoc opts y
-           x' <- withIntraword $ inlineToAsciiDoc opts x
-           xs' <- go xs
-           return (y' <> x' <> xs')
-         | not (isSpacy Start x) = do
-           y' <- withIntraword $ inlineToAsciiDoc opts y
-           xs' <- go (x:xs)
-           return (y' <> xs')
-       go (x:xs) = do
-           x' <- inlineToAsciiDoc opts x
-           xs' <- go xs
-           return (x' <> xs')
-       isSpacy :: SpacyLocation -> Inline -> Bool
-       isSpacy _ Space = True
-       isSpacy _ LineBreak = True
-       isSpacy _ SoftBreak = True
-       -- Note that \W characters count as spacy in AsciiDoc
-       -- for purposes of determining interword:
-       isSpacy End (Str xs) = case T.unsnoc xs of
-                                   Just (_, c) -> isPunctuation c || isSpace c
-                                   _           -> False
-       isSpacy Start (Str xs)
-         | Just (c, _) <- T.uncons xs = isPunctuation c || isSpace c
-       isSpacy End (Link{}) = True
-       isSpacy End (Image{}) = True
-       isSpacy _ _ = False
+ where
+  zipWithM3 f as bs cs = sequence (zipWith3 f as bs cs)
 
-setIntraword :: PandocMonad m => Bool -> ADW m ()
-setIntraword b = modify $ \st -> st{ intraword = b }
+setSurroundings :: PandocMonad m => (Maybe Char, Maybe Char) -> ADW m ()
+setSurroundings s = modify $ \st -> st{ surroundings = s }
 
-withIntraword :: PandocMonad m => ADW m a -> ADW m a
-withIntraword p = setIntraword True *> p <* setIntraword False
+-- | Render the contents of a construct whose own markup puts the
+-- given characters directly before and after the contents.
+withinMarks :: PandocMonad m => Char -> Char -> ADW m a -> ADW m a
+withinMarks before after p = do
+  old <- gets surroundings
+  setSurroundings (Just before, Just after)
+  result <- p
+  setSurroundings old
+  return result
+
+-- | Choose between the constrained and unconstrained form of a mark
+-- (e.g. @_@ and @__@), following Asciidoctor's rule: a constrained mark
+-- may not open after a word character or after @;@, @:@ or @}@, and may
+-- not close before a word character.
+chooseMark :: PandocMonad m => Text -> ADW m Text
+chooseMark mark = do
+  (before, after) <- gets surroundings
+  let canOpen = maybe True (\c -> not (isWordChar c || c `elem` [';',':','}']))
+                  before
+      canClose = maybe True (not . isWordChar) after
+  return $ if canOpen && canClose then mark else mark <> mark
+
+-- | A character in Asciidoctor's (Ruby's) @\p{Word}@ class.
+isWordChar :: Char -> Bool
+isWordChar c = isLetter c || isMark c ||
+  case generalCategory c of
+    DecimalNumber        -> True
+    ConnectorPunctuation -> True
+    _                    -> False
+
+-- | The first and last characters of an inline as Asciidoctor will see
+-- them when it matches marks. Where we can't tell, use a word character,
+-- which leads to the always-safe unconstrained form.
+inlineEdges :: EscContext -> Bool -> Inline -> (Char, Char)
+inlineEdges context isLegacy il =
+  case il of
+    Str t -> textEdges (escapeText context t)
+    Space -> (' ', ' ')
+    SoftBreak -> (' ', ' ')
+    LineBreak -> (' ', ' ')
+    Emph _ -> ('_', '_')
+    Strong _ -> ('*', '*')
+    Underline _ -> ('[', '#')
+    Strikeout _ -> ('[', '#')
+    SmallCaps _ -> ('[', '#')
+    Superscript _ -> ('^', '^')
+    Subscript _ -> ('~', '~')
+    Quoted _ _
+      | isLegacy -> ('`', '\'')
+      | otherwise -> ('"', '"')
+    Code _ _ -> ('`', '`')
+    Math InlineMath _ -> ('l', ']')
+    Math DisplayMath _ -> (' ', ' ')
+    RawInline f s | f == "asciidoc" -> textEdges s
+    Link _ txt (src, _)
+      | isAutolink txt src && not (needsLinkPassthrough src) -> (word, word)
+      | otherwise -> (word, ']')
+    Image{} -> (word, ']')
+    Note _ -> (word, ']')
+    Cite _ ils -> listEdges ils
+    Span (ident, classes, _) ils
+      | null classes && T.null ident -> listEdges ils
+      | classes == ["mark"] && T.null ident -> ('#', '#')
+      | otherwise -> ('[', '#')
+    _ -> (word, word)
+ where
+  word = 'a'
+  listEdges ils = case (ils, reverse ils) of
+                    (x:_, y:_) -> (fst (inlineEdges context isLegacy x),
+                                   snd (inlineEdges context isLegacy y))
+                    _ -> (word, word)
+  -- Asciidoctor replaces &, < and > with entities, ending in ;,
+  -- before it looks for marks.
+  textEdges t = case (T.uncons t, T.unsnoc t) of
+                  (Just (c, _), Just (_, d)) ->
+                    (c, if d `elem` ['&','<','>'] then ';' else d)
+                  _ -> (word, word)
+
+isAutolink :: [Inline] -> Text -> Bool
+isAutolink txt src =
+  case txt of
+    [Str s] -> escapeURI s == fromMaybe src (T.stripPrefix "mailto:" src)
+    _       -> False
+
+needsLinkPassthrough :: Text -> Bool
+needsLinkPassthrough src = "--" `T.isInfixOf` src
 
 -- | Convert Pandoc inline element to asciidoc.
 inlineToAsciiDoc :: PandocMonad m => WriterOptions -> Inline -> ADW m (Doc Text)
 inlineToAsciiDoc opts (Emph [Strong xs]) =
   inlineToAsciiDoc opts (Strong [Emph xs])  -- see #5565
 inlineToAsciiDoc opts (Emph lst) = do
-  contents <- inlineListToAsciiDoc opts lst
-  isIntraword <- gets intraword
-  let marker = if isIntraword then "__" else "_"
-  return $ delimited marker marker contents
+  marker <- chooseMark "_"
+  contents <- withinMarks '_' '_' $ inlineListToAsciiDoc opts lst
+  return $ delimited (literal marker) (literal marker) contents
 inlineToAsciiDoc opts (Underline lst) = do
-  contents <- inlineListToAsciiDoc opts lst
-  return $ delimited "[.underline]#" "#" contents
+  marker <- chooseMark "#"
+  contents <- withinMarks '#' '#' $ inlineListToAsciiDoc opts lst
+  return $ delimited (literal ("[.underline]" <> marker)) (literal marker) contents
 inlineToAsciiDoc opts (Strong lst) = do
-  contents <- inlineListToAsciiDoc opts lst
-  isIntraword <- gets intraword
-  let marker = if isIntraword then "**" else "*"
-  return $ delimited marker marker contents
+  marker <- chooseMark "*"
+  contents <- withinMarks '*' '*' $ inlineListToAsciiDoc opts lst
+  return $ delimited (literal marker) (literal marker) contents
 inlineToAsciiDoc opts (Strikeout lst) = do
-  contents <- inlineListToAsciiDoc opts lst
-  return $ delimited "[line-through]#" "#" contents
+  marker <- chooseMark "#"
+  contents <- withinMarks '#' '#' $ inlineListToAsciiDoc opts lst
+  return $ delimited (literal ("[line-through]" <> marker)) (literal marker) contents
 inlineToAsciiDoc opts (Superscript lst) = do
-  contents <- inlineListToAsciiDoc opts lst
+  contents <- withinMarks '^' '^' $ inlineListToAsciiDoc opts lst
   return $ delimited "^" "^" contents
 inlineToAsciiDoc opts (Subscript lst) = do
-  contents <- inlineListToAsciiDoc opts lst
+  contents <- withinMarks '~' '~' $ inlineListToAsciiDoc opts lst
   return $ delimited "~" "~" contents
 inlineToAsciiDoc opts (SmallCaps lst) = do
-  contents <- inlineListToAsciiDoc opts lst
-  return $ delimited "[smallcaps]#" "#" contents
+  marker <- chooseMark "#"
+  contents <- withinMarks '#' '#' $ inlineListToAsciiDoc opts lst
+  return $ delimited (literal ("[smallcaps]" <> marker)) (literal marker) contents
 inlineToAsciiDoc opts (Quoted qt lst) = do
   isLegacy <- gets legacy
-  contents <- inlineListToAsciiDoc opts lst
+  contents <- withinMarks '`' (if isLegacy then '\'' else '`') $
+    inlineListToAsciiDoc opts lst
   pure $ case qt of
     SingleQuote
       | isLegacy     -> "`" <> contents <> "'"
@@ -691,20 +762,18 @@ inlineToAsciiDoc opts (Link _ txt (src, _tit)) = do
           $ map Str $ T.splitOn "," t -- see #8070
       fixCommas x = [x]
 
-  linktext <- inlineListToAsciiDoc opts $ walk (concatMap fixCommas) txt
+  linktext <- withinMarks '[' ']' $ inlineListToAsciiDoc opts $ walk (concatMap fixCommas) txt
   let needsLinkPrefix = case parseURI (T.unpack src) of
                           Just u -> uriScheme u `notElem` ["http:","https:",
                                                            "ftp:", "irc:",
                                                             "mailto:"]
                           _ -> True
-  let needsPassthrough = "--" `T.isInfixOf` src
+  let needsPassthrough = needsLinkPassthrough src
   let prefix = if needsLinkPrefix
                   then text "link:"
                   else empty
   let srcSuffix = fromMaybe src (T.stripPrefix "mailto:" src)
-  let useAuto = case txt of
-                      [Str s] | escapeURI s == srcSuffix -> True
-                      _       -> False
+  let useAuto = isAutolink txt src
   return $
     if needsPassthrough
        then
@@ -720,21 +789,21 @@ inlineToAsciiDoc opts (Image attr alternate (src, tit)) =
 inlineToAsciiDoc opts (Note [Para inlines]) =
   inlineToAsciiDoc opts (Note [Plain inlines])
 inlineToAsciiDoc opts (Note [Plain inlines]) = do
-  contents  <- inlineListToAsciiDoc opts inlines
+  contents  <- withinMarks '[' ']' $ inlineListToAsciiDoc opts inlines
   return $ text "footnote:[" <> contents <> "]"
 -- asciidoc can't handle blank lines in notes
 inlineToAsciiDoc _ (Note _) = return "[multiblock footnote omitted]"
 inlineToAsciiDoc opts (Span (ident,classes,_) ils) = do
-  contents <- inlineListToAsciiDoc opts ils
-  isIntraword <- gets intraword
-  let marker = if isIntraword then "##" else "#"
-  case classes of
-    [] | T.null ident -> return contents
-    ["mark"] | T.null ident -> return $ marker <> contents <> marker
-    _ -> do
+  marker <- literal <$> chooseMark "#"
+  if null classes && T.null ident
+     then inlineListToAsciiDoc opts ils
+     else do
+       contents <- withinMarks '#' '#' $ inlineListToAsciiDoc opts ils
        let modifier = brackets $ literal $ T.unwords $
             [ "#" <> ident | not (T.null ident)] ++ map ("." <>) classes
-       return $ modifier <> marker <> contents <> marker
+       return $ (if classes == ["mark"] && T.null ident
+                   then empty
+                   else modifier) <> marker <> contents <> marker
 
 -- | Provides the arguments for both `image:` and `image::`
 -- e.g.: sunset.jpg[Sunset,300,200]
@@ -745,7 +814,7 @@ imageArguments opts attr altText src title = do
   let txt = if null altText || (altText == [Str ""])
                then [Str . T.pack . dropExtension $ T.unpack src]
                else altText
-  linktext <- inlineListToAsciiDoc opts txt
+  linktext <- withinMarks '[' ']' $ inlineListToAsciiDoc opts txt
   let linktitle = if T.null title
                      then empty
                      else ",title=\"" <> literal title <> "\""
