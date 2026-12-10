@@ -67,6 +67,7 @@ data LogMessage =
   | MacroAlreadyDefined Text SourcePos
   | InlineNotRendered Inline
   | BlockNotRendered Block
+  | NotRendered Text
   | DocxParserWarning Text
   | PowerpointTemplateWarning Text
   | IgnoredIOError Text
@@ -180,6 +181,8 @@ instance ToJSON LogMessage where
            ["contents" .= toJSON il]
       BlockNotRendered bl ->
            ["contents" .= toJSON bl]
+      NotRendered t ->
+           ["contents" .= toJSON t]
       DocxParserWarning s ->
            ["contents" .= s]
       PowerpointTemplateWarning s ->
@@ -344,6 +347,8 @@ showLogMessage msg =
          "Not rendering " <> Text.pack (show il)
        BlockNotRendered bl ->
          "Not rendering " <> Text.pack (show bl)
+       NotRendered t ->
+         "Not rendering " <> t
        DocxParserWarning s ->
          "Docx parser warning: " <> s
        PowerpointTemplateWarning s ->
@@ -464,6 +469,7 @@ messageVerbosity msg =
        ParsingUnescaped{}            -> INFO
        InlineNotRendered{}           -> INFO
        BlockNotRendered{}            -> INFO
+       NotRendered{}                 -> INFO
        DocxParserWarning{}           -> WARNING
        PowerpointTemplateWarning{}   -> WARNING
        IgnoredIOError{}              -> WARNING
