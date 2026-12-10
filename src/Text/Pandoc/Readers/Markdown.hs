@@ -203,8 +203,12 @@ nonindentSpaces = do
 -- returns number of spaces parsed
 skipNonindentSpaces :: PandocMonad m => MarkdownParser m Int
 skipNonindentSpaces = do
-  tabStop <- getOption readerTabStop
-  gobbleAtMostSpaces (tabStop - 1) <* notFollowedBy spaceChar
+  c <- peekChar
+  if c == Just ' ' || c == Just '\t'
+     then do
+       tabStop <- getOption readerTabStop
+       gobbleAtMostSpaces (tabStop - 1) <* notFollowedBy spaceChar
+     else return 0
 
 litChar :: PandocMonad m => MarkdownParser m Text
 litChar = T.singleton <$> escapedChar'
@@ -891,6 +895,7 @@ bulletListStart :: PandocMonad m => MarkdownParser m ()
 bulletListStart = try $ do
   optional newline -- if preceded by a Plain block in a list context
   skipNonindentSpaces
+  peekChar >>= guard . maybe False isBulletListMarker
   notFollowedBy' (() <$ hrule)     -- because hrules start out just like lists
   satisfy isBulletListMarker
   gobbleSpaces 1 <|> () <$ lookAhead newline
@@ -902,6 +907,7 @@ orderedListStart :: PandocMonad m
 orderedListStart mbstydelim = try $ do
   optional newline -- if preceded by a Plain block in a list context
   skipNonindentSpaces
+  getInput >>= guard . mayStartOrderedMarker
   notFollowedBy $ string "p." >> spaceChar >> digit  -- page number
   (do guardDisabled Ext_fancy_lists
       start <- takeWhile1P isDigit >>= safeRead
@@ -924,6 +930,25 @@ orderedListStart mbstydelim = try $ do
               () <$ lookAhead (newline <|> spaceChar)
        optional $ try (gobbleAtMostSpaces 3 >> notFollowedBy spaceChar)
        return (num, style, delim))
+
+-- False only if no ordered list marker can start here: a marker's
+-- letters or digits must be followed by '.', ')' or (for examples) '@'.
+mayStartOrderedMarker :: Sources -> Bool
+mayStartOrderedMarker (Sources inp) =
+  case inp of
+    ((_, t) : _) -> check (fromMaybe t (T.stripPrefix "(" t))
+    [] -> False
+ where
+  check t = case T.uncons t of
+    Nothing -> True
+    Just (c, _)
+      | c == '@' || c == '#' -> True
+      | isDigit c -> after isDigit (`elem` ['.', ')', '@'])
+      | isAsciiLower c -> after isAsciiLower (`elem` ['.', ')'])
+      | isAsciiUpper c -> after isAsciiUpper (`elem` ['.', ')'])
+      | otherwise -> False
+   where
+    after run ok = maybe True (ok . fst) (T.uncons (T.dropWhile run t))
 
 listStart :: PandocMonad m => MarkdownParser m ()
 listStart = bulletListStart
@@ -1606,7 +1631,7 @@ inlines1 = mconcat <$> many1 inline
 
 inline :: PandocMonad m => MarkdownParser m (F Inlines)
 inline = do
-  c <- lookAhead anyChar
+  c <- peekChar >>= maybe mzero return
   ((case c of
      ' '     -> whitespace
      '\t'    -> whitespace
@@ -1845,19 +1870,25 @@ subscript = do
           return $ return $ B.str result
 
 whitespace :: PandocMonad m => MarkdownParser m (F Inlines)
-whitespace = spaceChar >> return <$> (lb <|> regsp) <?> "whitespace"
-  where lb = spaceChar >> skipMany spaceChar
-                       >> option B.space (endline >> return B.linebreak)
-        regsp = skipMany spaceChar >> return B.space
+whitespace = (do
+  sps <- takeWhile1P (\c -> c == ' ' || c == '\t')
+  return <$> if T.compareLength sps 1 == GT
+                then option B.space (endline >> return B.linebreak)
+                else return B.space) <?> "whitespace"
+
+peekChar :: Monad m => ParsecT Sources u m (Maybe Char)
+peekChar = do
+  Sources inp <- getInput
+  return $! go inp
+ where go ((_, t) : rest) = maybe (go rest) (Just . fst) (T.uncons t)
+       go [] = Nothing
 
 nonEndline :: PandocMonad m => ParsecT Sources st m Char
 nonEndline = satisfy (/='\n')
 
 str :: PandocMonad m => MarkdownParser m (F Inlines)
 str = do
-  !result <- mconcat <$> many1
-             ( takeWhile1P isAlphaNum
-              <|> "." <$ try (char '.' <* notFollowedBy (char '.')) )
+  !result <- mconcat <$> many1 (peekChar >>= strPiece)
   updateLastStrPos
   (do guardEnabled Ext_smart
       abbrevs <- getOption readerAbbreviations
@@ -1876,6 +1907,12 @@ str = do
                 <|> return (return $! B.str result)
          else return (return $! B.str result))
      <|> return (return $! B.str result)
+
+strPiece :: PandocMonad m => Maybe Char -> MarkdownParser m Text
+strPiece (Just c)
+  | isAlphaNum c = takeWhile1P isAlphaNum
+  | c == '.' = "." <$ try (char '.' <* notFollowedBy (char '.'))
+strPiece _ = mzero
 
 -- an endline character that can be treated as a space, not a structural break
 endline :: PandocMonad m => MarkdownParser m (F Inlines)

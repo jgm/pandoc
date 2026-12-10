@@ -343,6 +343,11 @@ isSpaceChar _    = False
 skipSpaces :: (Stream s m Char, UpdateSourcePos s Char)
            => ParsecT s st m ()
 skipSpaces = skipMany spaceChar
+{-# NOINLINE [1] skipSpaces #-}
+
+{-# RULES
+"skipSpaces/Sources" skipSpaces = void (takeWhileP (\c -> c == ' ' || c == '\t'))
+  #-}
 
 -- | Skips zero or more spaces or tabs, then reads a newline.
 blankline :: (Stream s m Char, UpdateSourcePos s Char)
@@ -387,9 +392,14 @@ gobbleAtMostSpaces :: (HasReaderOptions st, Monad m)
 gobbleAtMostSpaces 0 = return 0
 gobbleAtMostSpaces n
   | n < 0     = Prelude.fail "gobbleAtMostSpaces called with negative number"
-  | otherwise = option 0 $ do
-      char ' ' <|> eatOneSpaceOfTab
-      (+ 1) <$> gobbleAtMostSpaces (n - 1)
+  | otherwise = do
+      Sources inp <- getInput
+      case inp of
+        ((_, t) : _) | Just (c, _) <- T.uncons t, c /= ' ', c /= '\t'
+          -> return 0
+        _ -> option 0 $ do
+          char ' ' <|> eatOneSpaceOfTab
+          (+ 1) <$> gobbleAtMostSpaces (n - 1)
 
 -- | Parses material enclosed between start and end parsers.
 enclosed :: (Show end, Stream s m Char, UpdateSourcePos s Char)
