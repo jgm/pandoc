@@ -41,6 +41,7 @@ import Data.Monoid (First (..))
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as T
+import qualified Data.Text.Lazy as TL
 import Network.URI (nonStrictRelativeTo, parseURIReference)
 import Text.HTML.TagSoup
 import Text.HTML.TagSoup.Match
@@ -1188,6 +1189,23 @@ isCommentTag = tagComment (const True)
 
 --- parsers for use in markdown, textile readers
 
+-- | The remaining input as lazy Text, without copying it into one
+-- strict Text (which costs as much as the rest of the input when it
+-- spans several chunks, e.g. several input files).
+sourcesToLazyText :: Sources -> TL.Text
+sourcesToLazyText = TL.fromChunks . map snd . unSources
+
+-- | Tags (with positions) of the remaining input, with or without
+-- warnings.
+sourcesToTags :: Bool -> Sources -> [Tag Text]
+sourcesToTags warn (Sources [(_, t)]) =
+  canonicalizeTags $ parseTagsOptions
+    parseOptions{ optTagWarning = warn, optTagPosition = True } t
+sourcesToTags warn sources =
+  map (fmap TL.toStrict) $ canonicalizeTags $ parseTagsOptions
+    parseOptions{ optTagWarning = warn, optTagPosition = True }
+    (sourcesToLazyText sources)
+
 -- | Matches a stretch of HTML in balanced tags.
 htmlInBalanced :: Monad m
                => (Tag Text -> Bool)
@@ -1211,10 +1229,7 @@ htmlInBalancedWith :: Monad m
 htmlInBalancedWith matchTags f = try $ do
   lookAhead (char '<')
   sources <- getInput
-  let ts = canonicalizeTags
-        $ parseTagsOptions parseOptions{ optTagWarning = True,
-                                         optTagPosition = True }
-        $ sourcesToText sources
+  let ts = sourcesToTags True sources
   case ts of
     (TagPosition sr sc : t@(TagOpen tn _) : rest) -> do
        guard $ f t
@@ -1294,16 +1309,13 @@ htmlTag f = try $ do
   lookAhead (char '<')
   startpos <- getPosition
   sources <- getInput
-  let inp = sourcesToText sources
-  let ts = canonicalizeTags $ parseTagsOptions
-                               parseOptions{ optTagWarning = False
-                                           , optTagPosition = True }
-                               inp
+  let inp = sourcesToLazyText sources
+  let ts = sourcesToTags False sources
   -- if the tag is the last token, there is no TagPosition after it;
   -- in that case its end is the end of the input (positions are 1-based).
   -- (Note: only computed when needed, to avoid a scan of the input.)
-  let endOfInput = (T.count "\n" inp + 1,
-                    T.length (T.takeWhileEnd (/= '\n') inp) + 1)
+  let endOfInput = (fromIntegral (TL.count "\n" inp) + 1,
+                    fromIntegral (TL.length (TL.takeWhileEnd (/= '\n') inp)) + 1)
   (next, ln, col) <- case ts of
                       (TagPosition{} : next : rest)
                         | f next ->
@@ -1348,7 +1360,7 @@ htmlTag f = try $ do
        return (next, T.pack $ "<" ++ rendered ++ ">")
   case next of
        TagComment s
-         | "<!--" `T.isPrefixOf` inp -> do
+         | "<!--" `TL.isPrefixOf` inp -> do
           string "<!--"
           count (T.length s) anyChar
           string "-->"
