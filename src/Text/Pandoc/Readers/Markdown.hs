@@ -240,15 +240,27 @@ litBetweenNoSpace op cl = try $ do
 inBalancedBrackets :: PandocMonad m
                    => MarkdownParser m (F a)
                    -> MarkdownParser m (F a)
-inBalancedBrackets innerParser =
-  try $ char '[' >> withRaw (go 1) >>=
-          parseFromString innerParser . stripBracket . snd
+inBalancedBrackets = inBalancedBracketsFollowedBy (return ())
+
+-- | Like 'inBalancedBrackets', but checks the parser for what
+-- follows the closing bracket before parsing the contents.
+inBalancedBracketsFollowedBy :: PandocMonad m
+                             => MarkdownParser m ()
+                             -> MarkdownParser m (F a)
+                             -> MarkdownParser m (F a)
+inBalancedBracketsFollowedBy follow innerParser =
+  try $ char '[' >> withRaw (go 1) >>= \(_, raw) ->
+          lookAhead follow >>
+          parseFromString innerParser (stripBracket raw)
   where stripBracket t = case T.unsnoc t of
           Just (t', ']') -> t'
           _              -> t
         go :: PandocMonad m => Int -> MarkdownParser m ()
         go 0 = return ()
         go openBrackets =
+          (takeWhile1P (`notElem` ['\\','`','$','\n','<','[',']'])
+             >> go openBrackets)
+          <|>
           (() <$ (escapedChar <|>
                 code <|>
                 math <|>
@@ -1905,7 +1917,8 @@ source = do
         return $ "(" <> result <> ")"
   let linkTitle' = try $ spnl >> linkTitle
   let urlChunk = do
-        try parenthesizedChars
+        takeWhile1P (`notElem` ['(',')',' ','\n','\r','\\','&'])
+          <|> try parenthesizedChars
           <|> (notFollowedBy (oneOf "\n\r )") >> litChar)
           <|> (lookAhead (oneOf "\n\r") >> notFollowedBy linkTitle' >> litChar)
           <|> try (takeWhile1P (\x -> x == ' ' || x == '\t')
@@ -1973,7 +1986,7 @@ bracketedSpan = do
   guardEnabled Ext_bracketed_spans
   try $ do
     guardDisabled Ext_footnotes <|> notFollowedBy' noteMarker
-    lab <- inBalancedBrackets inlines
+    lab <- inBalancedBracketsFollowedBy (void (char '{')) inlines
     attr <- attributes
     return $ wrapSpan attr <$> lab
 
