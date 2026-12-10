@@ -35,7 +35,7 @@ import Text.Pandoc.Writers.Shared ( lookupMetaInlines, lookupMetaString,
                                     setupTranslations, getLang,
                                     renderWithTemplate )
 import Text.Pandoc.Shared (isTightList, orderedListMarkers, tshow,
-                           stringifyInlines)
+                           stringifyInlines, stringify)
 import Text.Pandoc.Highlighting (highlight, formatTypstBlock, formatTypstInline,
                                  styleToTypst)
 import Text.Pandoc.Translations (Term(Abstract), translateTerm)
@@ -723,6 +723,9 @@ toCite cite = do
        suppl <- case citationSuffix cite of
                   [] -> pure mempty
                   suff -> brackets <$> inlinesToTypst (eatComma suff)
+       case citationPrefix cite of
+          [] -> pure ()
+          pref -> report $ NotRendered $ "citation prefix: " <> stringify pref
        pure $ "@" <> literal ident' <> suppl
      else do
        let label = if T.all isIdentChar ident'
