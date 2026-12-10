@@ -63,6 +63,8 @@ data OutputSettings m = OutputSettings
 -- | Get output settings from command line options.
 optToOutputSettings :: (PandocMonad m, MonadIO m)
                     => ScriptingEngine -> Opt -> m (OutputSettings m)
+{-# SPECIALIZE optToOutputSettings
+      :: ScriptingEngine -> Opt -> PandocIO (OutputSettings PandocIO) #-}
 optToOutputSettings scriptingEngine opts = do
   let outputFile = fromMaybe "-" (optOutputFile opts)
 

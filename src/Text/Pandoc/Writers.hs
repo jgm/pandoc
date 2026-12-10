@@ -238,6 +238,7 @@ writers = [
 
 -- | Retrieve writer, extensions based on formatSpec (format+extensions).
 getWriter :: PandocMonad m => Format.FlavoredFormat -> m (Writer m, Extensions)
+{-# SPECIALIZE getWriter :: Format.FlavoredFormat -> PandocIO (Writer PandocIO, Extensions) #-}
 getWriter flvrd = do
   let writerName = Format.formatName flvrd
   case lookup writerName writers of
