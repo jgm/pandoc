@@ -19,6 +19,7 @@ import Data.Text.Encoding (decodeUtf8)
 import qualified Data.Text as T
 import Data.Text (Text)
 import Text.DocLayout hiding (Text, Empty)
+import qualified Text.DocLayout as DL
 import Text.Blaze.Internal (ChoiceString(..), getText, MarkupM(..))
 
 layoutMarkup :: Markup -> Doc T.Text
@@ -120,16 +121,20 @@ withWrap wrap
   | otherwise = literal
 
 toChunks :: Text -> [Doc Text]
-toChunks = map toDoc . T.groupBy sameStatus
-  where
-   toDoc t
-     | t == " " = space
-     | t == "\n" = cr
-     | otherwise         = literal t
-   sameStatus c d =
-     (c == ' ' && d == ' ') ||
-     (c == '\n' && d == '\n') ||
-     (c /= ' ' && d /= ' ' && c /= '\n' && d /= '\n')
+toChunks t = case T.uncons t of
+  Nothing -> []
+  Just (' ', _) ->
+    let (sp, rest) = T.span (== ' ') t
+     in (if T.length sp == 1 then space else literal sp) : toChunks rest
+  Just ('\n', _) ->
+    let (nl, rest) = T.span (== '\n') t
+     in (if T.length nl == 1 then cr else literal nl) : toChunks rest
+  Just _ ->
+    let (w, rest) = T.break (\c -> c == ' ' || c == '\n') t
+        wd = if T.all (\c -> c >= ' ' && c <= '~') w
+                then T.length w
+                else realLength w
+     in DL.Text wd w : toChunks rest
 
 
 -- | Escape predefined XML entities in a text value
