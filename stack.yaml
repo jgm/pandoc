@@ -41,7 +41,7 @@ extra-deps:
 - git: https://github.com/jgm/texmath.git
   commit: e28ac2411c2fc9190b96ca1439b5295f99b04b05
 - git: https://github.com/jgm/commonmark-hs.git
-  commit: 63823b243d4216fc51fdd77503d4871fe7c5592e
+  commit: 903b8fe1cb9b0dc185792f3cdd698ba3b37be478
   subdirs: [commonmark, commonmark-extensions, commonmark-pandoc]
 - git: https://github.com/pandoc/pandoc-lua-marshal.git
   commit: e191efd22f33bc57b8a2ab5831b95987fcce3a6f
