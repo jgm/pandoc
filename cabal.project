@@ -59,7 +59,7 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/jgm/doclayout.git
-  tag: ffec40296d74dc8841a9bd1520cf57a7e2a61eb5
+  tag: cbd42d27d38ffcff3731bc2a1c9e4a255f6b0cd2
 
 -- GHC 9.14 ships base 4.22 and containers 0.8, which are newer than
 -- the upper bounds of these packages allow.

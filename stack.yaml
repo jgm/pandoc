@@ -26,7 +26,7 @@ extra-deps:
 - typst-symbols-0.3
 - zip-archive-0.5
 - git: https://github.com/jgm/doclayout.git
-  commit: ffec40296d74dc8841a9bd1520cf57a7e2a61eb5
+  commit: cbd42d27d38ffcff3731bc2a1c9e4a255f6b0cd2
 - asciidoc-0.1.1.1
 - yamlet-1.0.0.1
 - yamlet-aeson-1.0.0.1
