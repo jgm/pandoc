@@ -1428,7 +1428,8 @@ blockCommands = M.fromList $
    , ("signature", mempty <$ (skipopts *> authors))
    , ("date", mempty <$ (skipopts *> (tok >>= addMeta "date")
                           <|> (grouped block >>= addMeta "date")))
-   , ("newtheorem", newtheorem)
+   , ("newtheorem", newtheorem True)
+   , ("newtheorem*", newtheorem False)
    , ("theoremstyle", theoremstyle)
    -- KOMA-Script metadata commands
    , ("extratitle", mempty <$ (skipopts *> tok >>= addMeta "extratitle"))
