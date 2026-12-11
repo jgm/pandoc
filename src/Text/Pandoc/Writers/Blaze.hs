@@ -27,17 +27,17 @@ layoutMarkup = go True mempty
     go :: Bool -> Doc T.Text -> MarkupM b -> Doc T.Text
     go wrap attrs (Parent _ open close content) =
       let open' = getText open
-       in (if isEmpty attrs
+       in Concat (if isEmpty attrs
               then literal (open' <> ">")
               else literal open' <> attrs <> gt)
-            <> (case open' of
+            $ Concat (case open' of
                   "<code" -> go False mempty content
                   t | t == "<pre" ||
                       t == "<style" ||
                       t == "<script" ||
                       t == "<textarea" -> flush $ go False mempty content
                     | otherwise -> go wrap mempty content)
-            <> literal (getText close)
+            (literal (getText close))
     go wrap attrs (CustomParent tag content) =
         lt
             <> fromChoiceString wrap tag
@@ -79,7 +79,7 @@ layoutMarkup = go True mempty
             <> fromChoiceString False comment
             <> space' wrap
             <> "-->"
-    go wrap attrs (Append h1 h2) = go wrap attrs h1 <> go wrap attrs h2
+    go wrap attrs (Append h1 h2) = Concat (go wrap attrs h1) (go wrap attrs h2)
     go _ _ (Empty _) = mempty
     space' wrap = if wrap then space else literal " "
 
