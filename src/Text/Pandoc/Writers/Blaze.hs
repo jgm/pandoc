@@ -27,9 +27,9 @@ layoutMarkup = go True mempty
     go :: Bool -> Doc T.Text -> MarkupM b -> Doc T.Text
     go wrap attrs (Parent _ open close content) =
       let open' = getText open
-       in literal open'
-            <> attrs
-            <> char '>'
+       in (if isEmpty attrs
+              then literal (open' <> ">")
+              else literal open' <> attrs <> gt)
             <> (case open' of
                   "<code" -> go False mempty content
                   t | t == "<pre" ||
@@ -39,36 +39,38 @@ layoutMarkup = go True mempty
                     | otherwise -> go wrap mempty content)
             <> literal (getText close)
     go wrap attrs (CustomParent tag content) =
-        char '<'
+        lt
             <> fromChoiceString wrap tag
             <> attrs
-            <> char '>'
+            <> gt
             <> go wrap mempty content
-            <> literal "</"
+            <> ltSlash
             <> fromChoiceString wrap tag
-            <> char '>'
+            <> gt
     go _wrap attrs (Leaf _ begin end _) =
         literal (getText begin)
             <> attrs
             <> literal (getText end)
     go wrap attrs (CustomLeaf tag close _) =
-        char '<'
+        lt
             <> fromChoiceString wrap tag
             <> attrs
-            <> (if close then literal " />" else char '>')
+            <> (if close then literal " />" else gt)
     go wrap attrs (AddAttribute rawkey _ value h) =
         go wrap
           (space' wrap
             <> literal (getText rawkey)
-            <> char '='
-            <> doubleQuotes (fromChoiceString False value)
+            <> equalsQuote
+            <> fromChoiceString False value
+            <> quote
             <> attrs) h
     go wrap attrs (AddCustomAttribute key value h) =
         go wrap
           (space' wrap
             <> fromChoiceString wrap key
-            <> char '='
-            <> doubleQuotes (fromChoiceString False value)
+            <> equalsQuote
+            <> fromChoiceString False value
+            <> quote
             <> attrs) h
     go wrap _ (Content content _) = fromChoiceString wrap content
     go wrap _ (Comment comment _) =
@@ -79,7 +81,14 @@ layoutMarkup = go True mempty
             <> "-->"
     go wrap attrs (Append h1 h2) = go wrap attrs h1 <> go wrap attrs h2
     go _ _ (Empty _) = mempty
-    space' wrap = if wrap then space else char ' '
+    space' wrap = if wrap then space else literal " "
+
+lt, gt, ltSlash, equalsQuote, quote :: Doc Text
+lt = literal "<"
+gt = literal ">"
+ltSlash = literal "</"
+equalsQuote = literal "=\""
+quote = literal "\""
 
 
 fromChoiceString :: Bool                  -- ^ Allow wrapping
