@@ -27,9 +27,13 @@ writerScaffolding :: Field PandocError
 writerScaffolding = deffield "Writer"
   `withType` "table"
   `withDescription` T.unlines
-    [ "An object to be used as a `Writer` function; the construct handles"
-    , "most of the boilerplate, expecting only render functions for all"
-    , "AST elements"
+    [ "A callable table for defining a custom writer. Assign it to the global"
+    , "`Writer` and define renderers on `Writer.Block` and `Writer.Inline` for"
+    , "the element types your input uses. Use `Writer.Blocks` and"
+    , "`Writer.Inlines` to render lists of child elements. The scaffold handles"
+    , "metadata and applies a template when one is provided."
+    , "See the [custom writer walkthrough](custom-writers.html#reducing-boilerplate-with-pandoc.scaffolding.writer)"
+    , "for an example."
     ]
   `withValue` do
       pushWriterScaffolding
