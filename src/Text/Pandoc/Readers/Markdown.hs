@@ -1144,6 +1144,19 @@ htmlElement = rawVerbatimBlock
           <|> strictHtmlBlock
           <|> fmap snd (htmlTag isBlockTag)
 
+-- An element that is never closed is parsed as a single tag, as
+-- 'htmlElement' would do if 'strictHtmlBlock' failed; we don't fail
+-- here, so that the state update is kept.
+strictHtmlBlock :: PandocMonad m => MarkdownParser m Text
+strictHtmlBlock = do
+  known <- stateUnclosedHtml <$> getState
+  res <- htmlElementInBalanced known (not . isInlineTag)
+  case res of
+    Right raw -> return raw
+    Left unclosed -> do
+      updateState $ \st -> st{ stateUnclosedHtml = Just unclosed }
+      fmap snd (htmlTag isBlockTag)
+
 htmlBlock :: PandocMonad m => MarkdownParser m (F Blocks)
 htmlBlock = do
   guardEnabled Ext_raw_html
@@ -1176,9 +1189,6 @@ htmlBlock' = try $ do
     return $ if T.null first
                 then mempty
                 else return $ B.rawBlock "html" first
-
-strictHtmlBlock :: PandocMonad m => MarkdownParser m Text
-strictHtmlBlock = htmlElementInBalanced (not . isInlineTag)
 
 rawVerbatimBlock :: PandocMonad m => MarkdownParser m Text
 rawVerbatimBlock = htmlInBalanced isVerbTag

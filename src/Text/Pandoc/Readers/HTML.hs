@@ -39,9 +39,11 @@ import qualified Data.Map as M
 import Data.Either (partitionEithers)
 import Data.Monoid (First (..))
 import qualified Data.Set as Set
+import qualified Data.IntSet as IntSet
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
+import qualified Data.Text.Unsafe as TU
 import Network.URI (nonStrictRelativeTo, parseURIReference)
 import Text.HTML.TagSoup
 import Text.HTML.TagSoup.Match
@@ -1210,26 +1212,40 @@ sourcesToTags warn sources =
 htmlInBalanced :: Monad m
                => (Tag Text -> Bool)
                -> ParsecT Sources st m Text
-htmlInBalanced = htmlInBalancedWith htmlInBalanced'
+htmlInBalanced f =
+  htmlInBalancedWith Nothing matchTags f >>= either (const mzero) return
+  where matchTags tn ts = case htmlInBalanced' tn ts of
+                            [] -> Left []
+                            xs -> Right xs
 
 -- | Matches an HTML element ending with an explicit closing tag.
 -- Unlike 'htmlInBalanced', this uses HTML's rules for implicitly
 -- closed elements (e.g. a @p@ is closed by another @p@ or a @div@)
 -- to determine the element's extent.  It fails if the element is
--- implicitly closed or is not closed at all.
+-- implicitly closed.  If the element is not closed at all, it
+-- returns 'Left' without consuming input, with the elements known
+-- never to be closed; passing these back in avoids scanning to the
+-- end of the input again for each of them.
 htmlElementInBalanced :: Monad m
-                      => (Tag Text -> Bool)
-                      -> ParsecT Sources st m Text
-htmlElementInBalanced = htmlInBalancedWith htmlElementTags
+                      => Maybe UnclosedElements
+                      -> (Tag Text -> Bool)
+                      -> ParsecT Sources st m (Either UnclosedElements Text)
+htmlElementInBalanced known = htmlInBalancedWith known htmlElementTags
+
+-- | An input text, and the lengths in bytes of what remains of it at
+-- each element that is never closed.
+type UnclosedElements = (Text, IntSet.IntSet)
 
 htmlInBalancedWith :: Monad m
-                   => (Text -> [Tag Text] -> [Tag Text])
+                   => Maybe UnclosedElements
+                   -> (Text -> [Tag Text] -> Either [(Int, Int)] [Tag Text])
                    -> (Tag Text -> Bool)
-                   -> ParsecT Sources st m Text
-htmlInBalancedWith matchTags f = try $ do
+                   -> ParsecT Sources st m (Either UnclosedElements Text)
+htmlInBalancedWith known matchTags f = try $ do
   lookAhead (char '<')
   sources <- getInput
   let ts = sourcesToTags True sources
+  let inp = sourcesToText sources
   case ts of
     (TagPosition sr sc : t@(TagOpen tn _) : rest) -> do
        guard $ f t
@@ -1237,9 +1253,12 @@ htmlInBalancedWith matchTags f = try $ do
        -- scan to the end of the input looking for one (quadratic).
        guard $ not $ tn `Set.member` voidTags
        guard $ not $ hasTagWarning (t : take 1 rest)
-       case matchTags tn (t:rest) of
-            []  -> mzero
-            xs  -> case reverse xs of
+       case known of
+         Just u | isKnownUnclosed u sources -> return (Left u)
+         _ -> case matchTags tn (t:rest) of
+           Left [] -> mzero
+           Left open -> return $ Left (inp, remainingAt inp ((sr, sc) : open))
+           Right xs -> case reverse xs of
                         (TagClose _ : TagPosition er ec : _) -> do
                           let ls = er - sr
                           let cs = ec - sc
@@ -1249,9 +1268,32 @@ htmlInBalancedWith matchTags f = try $ do
                             x <- many (satisfy (/='>'))
                             char '>'
                             return (x <> ">")
-                          return $ lscontents <> T.pack cscontents <> T.pack closetag
+                          return $ Right $
+                            lscontents <> T.pack cscontents <> T.pack closetag
                         _ -> mzero
     _ -> mzero
+
+isKnownUnclosed :: UnclosedElements -> Sources -> Bool
+isKnownUnclosed (t, lens) sources@(Sources xs) =
+  n `IntSet.member` lens &&
+    TL.fromStrict (TU.dropWord8 (TU.lengthWord8 t - n) t) ==
+      sourcesToLazyText sources
+  where n = sum (map (TU.lengthWord8 . snd) xs)
+
+-- | The lengths in bytes of what remains of the text at the given
+-- tagsoup positions.
+remainingAt :: Text -> [(Int, Int)] -> IntSet.IntSet
+remainingAt txt = IntSet.fromList . go 1 1 txt . L.sort
+  where
+    go _ _ _ [] = []
+    go r c s ps@(p:ps')
+      | (r, c) >= p = (if (r, c) == p then (TU.lengthWord8 s :) else id)
+                        (go r c s ps')
+      | otherwise = case T.uncons s of
+          Nothing -> []
+          Just ('\n', s') -> go (r + 1) 1 s' ps
+          Just ('\t', s') -> go r (c + 8 - (c - 1) `mod` 8) s' ps
+          Just (_, s') -> go r (c + 1) s' ps
 
 htmlInBalanced' :: Text
                 -> [Tag Text]
@@ -1269,33 +1311,35 @@ htmlInBalanced' tagname ts = fromMaybe [] $ go 0 ts
 
 -- | Given a list of tags starting with an open tag @tagname@,
 -- returns the tags up to and including the explicit closing tag
--- for this element, or [] if there isn't one.  A stack of open
--- elements is maintained, so that elements implicitly closed by
--- a start tag (according to 'closes') are popped, and an end tag
--- closes any open elements above the matching one.  If the
--- element itself is implicitly closed, we stop scanning and
--- return [].
+-- for this element.  A stack of open elements is maintained, so
+-- that elements implicitly closed by a start tag (according to
+-- 'closes') are popped, and an end tag closes any open elements
+-- above the matching one.  If the element itself is implicitly
+-- closed, we stop scanning and return @Left []@.  If the input ends
+-- first, we return the positions of the elements still open.
 htmlElementTags :: Text
                 -> [Tag Text]
-                -> [Tag Text]
+                -> Either [(Int, Int)] [Tag Text]
 htmlElementTags tagname ts =
   case ts of
-    (t@TagOpen{} : rest) -> maybe [] (t :) $ go [tagname] rest
-    _ -> []
-  where go :: [Text] -> [Tag Text] -> Maybe [Tag Text]
-        go stack (t@(TagOpen tn' _):rest) =
-          case dropWhile (tn' `closes`) stack of
-            [] -> Nothing -- element implicitly closed
+    (t@TagOpen{} : rest) -> (t :) <$> go (0, 0) [(tagname, Nothing)] rest
+    _ -> Left []
+  where go :: (Int, Int) -> [(Text, Maybe (Int, Int))] -> [Tag Text]
+           -> Either [(Int, Int)] [Tag Text]
+        go _ stack (t@(TagPosition r c):rest) = (t :) <$> go (r, c) stack rest
+        go pos stack (t@(TagOpen tn' _):rest) =
+          case dropWhile ((tn' `closes`) . fst) stack of
+            [] -> Left [] -- element implicitly closed
             stack'
-              | tn' `Set.member` voidTags -> (t :) <$> go stack' rest
-              | otherwise -> (t :) <$> go (tn' : stack') rest
-        go stack (t@(TagClose tn'):rest) =
-          case break (== tn') stack of
-            (_, [_]) -> Just [t] -- closes the element
-            (_, _:stack') -> (t :) <$> go stack' rest
-            (_, []) -> (t :) <$> go stack rest -- unmatched; ignore
-        go stack (t:rest) = (t :) <$> go stack rest
-        go _ [] = Nothing
+              | tn' `Set.member` voidTags -> (t :) <$> go pos stack' rest
+              | otherwise -> (t :) <$> go pos ((tn', Just pos) : stack') rest
+        go pos stack (t@(TagClose tn'):rest) =
+          case break ((== tn') . fst) stack of
+            (_, [_]) -> Right [t] -- closes the element
+            (_, _:stack') -> (t :) <$> go pos stack' rest
+            (_, []) -> (t :) <$> go pos stack rest -- unmatched; ignore
+        go pos stack (t:rest) = (t :) <$> go pos stack rest
+        go _ stack [] = Left [p | (_, Just p) <- stack]
 
 hasTagWarning :: [Tag Text] -> Bool
 hasTagWarning (TagWarning _:_) = True
