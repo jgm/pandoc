@@ -16,6 +16,7 @@ JIRA:
 <https://jira.atlassian.com/secure/WikiRendererHelpAction.jspa?section=all>
 -}
 module Text.Pandoc.Writers.Jira ( writeJira ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad.Reader (ReaderT, ask, asks, runReaderT)
 import Control.Monad.State.Strict (StateT, evalStateT, gets, modify)
 import Data.Text (Text)
@@ -34,6 +35,7 @@ import qualified Data.Text as T
 import qualified Text.Jira.Markup as Jira
 
 -- | Convert Pandoc to Jira.
+{-# SPECIALIZE writeJira :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeJira :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeJira opts = runDefaultConverter (writerWrapText opts) (pandocToJira opts)
 

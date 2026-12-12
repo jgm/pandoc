@@ -12,6 +12,7 @@
 Conversion of 'Pandoc' format into Texinfo.
 -}
 module Text.Pandoc.Writers.Texinfo ( writeTexinfo ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (zipWithM, unless)
 import Control.Monad.Except (throwError)
 import Control.Monad.State.Strict
@@ -69,6 +70,7 @@ disallowedInNode c = c `elem` ['.',':',',','(',')']
 type TI m = StateT WriterState m
 
 -- | Convert Pandoc to Texinfo.
+{-# SPECIALIZE writeTexinfo :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeTexinfo :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeTexinfo options document =
   evalStateT (pandocToTexinfo options $ wrapTop document)

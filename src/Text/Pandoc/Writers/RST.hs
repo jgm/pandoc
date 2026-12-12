@@ -14,6 +14,7 @@ Conversion of 'Pandoc' documents to reStructuredText.
 reStructuredText:  <http://docutils.sourceforge.net/rst.html>
 -}
 module Text.Pandoc.Writers.RST ( writeRST, flatten ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad.State.Strict ( StateT, gets, modify, evalStateT )
 import Control.Monad (zipWithM, liftM)
 import Data.Char (isSpace, generalCategory, isAscii, isAlphaNum,
@@ -55,6 +56,7 @@ data WriterState =
 type RST = StateT WriterState
 
 -- | Convert Pandoc to RST.
+{-# SPECIALIZE writeRST :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeRST :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeRST opts document = do
   let st = WriterState { stNotes = [], stLinks = [],
