@@ -1305,6 +1305,24 @@ header when requesting a document from a URL:
     [Heading identifiers], below). This option only affects
     HTML output (and does not affect HTML slide formats).
 
+    A fenced [Div][Extension: `fenced_divs`] can also create a
+    section explicitly. In HTML5 output, a Div with class `section`
+    and no heading is rendered as `<section>` even without this
+    option. For example:
+
+        ::: {#intro .section}
+        Opening text.
+        :::
+
+    This renders as `<section id="intro">`, not as
+    `<div id="intro" class="section">`. In `html4` output, the
+    example instead produces `<div id="intro" class="section">`.
+
+    Pandoc may combine a Div that starts with a heading with the
+    section created for that heading. With `--section-divs`, if the
+    original Div has no identifier of its own, the combined section
+    uses the heading's identifier.
+
 `--email-obfuscation=none`|`javascript`|`references`
 
 :   Specify a method for obfuscating `mailto:` links in HTML documents.
