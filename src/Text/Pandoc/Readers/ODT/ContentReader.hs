@@ -104,13 +104,33 @@ data ReaderState
                    -- | Whether to record named styles in @custom-style@
                    -- attributes (the @styles@ extension)
                  , keepStyles       :: Bool
+                   -- | Whether we are reading the content of inline code
+                   -- or a code block, where spaces must be kept verbatim
+                 , inCode           :: Bool
                  }
   deriving ( Show )
 
 readerState :: Bool -> Styles -> [(FilePath, B.ByteString)] -> ReaderState
 readerState keepStyles' styles media =
   ReaderState styles [] 0 M.empty Nothing Nothing M.empty Set.empty
-              (M.fromList media) mempty keepStyles'
+              (M.fromList media) mempty keepStyles' False
+
+-- | Run a reader for code content, in which spaces are read verbatim
+-- rather than as (collapsible) 'Space' elements.
+readingCode :: ODTReader a -> ODTReader a
+readingCode reader = do
+  old <- inCode <$> getExtraState
+  modifyExtraState (\st -> st { inCode = True })
+  result <- reader
+  modifyExtraState (\st -> st { inCode = old })
+  return result
+
+-- | Spaces in code are kept as literal text; elsewhere they become
+-- 'Space' elements.
+spacesOrText :: T.Text -> Inlines -> ODTReader Inlines
+spacesOrText codeText other = do
+  code' <- inCode <$> getExtraState
+  return $ if code' then str codeText else other
 
 --
 pushStyle'  :: Style -> ReaderState -> ReaderState
@@ -331,7 +351,7 @@ withNewStyle styleRecorded reader = do
   fStyle <- tryC readStyleByName
   case fStyle of
     Right (styleName, _) | isCodeStyle styleName ->
-      inlineCode <$> reader
+      inlineCode <$> readingCode reader
     Right (_, style)
       | Just textProps <- textProperties (styleProperties style) -> do
           state <- getExtraState
@@ -583,7 +603,14 @@ matchSmushedChildBlocks' ls = unCombiningBlocks <$> matchContent' ls
 -- | Open Document allows several consecutive spaces if they are marked up.
 -- Text content of the current element is read with this fallback converter.
 read_plain_text :: XML.Content -> ODTReader Inlines
-read_plain_text (XML.Text cData) = return $ text $ XML.cdData cData
+read_plain_text (XML.Text cData) = spacesOrText (collapseSpaces t) (text t)
+  where
+    t = XML.cdData cData
+    -- ODF collapses each run of white space in character data to a
+    -- single space.
+    collapseSpaces = T.concat
+                   . map (\g -> if T.any isSpace g then " " else g)
+                   . T.groupBy (\a b -> isSpace a == isSpace b)
 read_plain_text _                = return mempty
 
 read_text_seq :: InlineMatcher
@@ -603,7 +630,9 @@ _MAX_SPACES_      = 1000
 read_spaces      :: InlineMatcher
 read_spaces       = matchingElement NsText "s" $ do
                       count <- readAttrWithDefault NsText "c" 1 -- how many spaces?
-                      return $ fromList (replicate (min count _MAX_SPACES_) Space)
+                      let n = min count _MAX_SPACES_
+                      spacesOrText (T.replicate n " ")
+                                   (fromList (replicate n Space))
 --
 read_line_break  :: InlineMatcher
 read_line_break   = matchingElement NsText "line-break"
@@ -611,7 +640,7 @@ read_line_break   = matchingElement NsText "line-break"
 --
 read_tab         :: InlineMatcher
 read_tab          = matchingElement NsText "tab"
-                    $ return space
+                    $ spacesOrText "\t" space
 --
 read_span        :: InlineMatcher
 read_span         = matchingElement NsText "span" $ do
@@ -690,7 +719,8 @@ read_paragraph' recordStyle = matchingElement NsText "p" $ fmap CombiningBlocks 
                       maybe id (divWith . customStyleAttr) mbCustom <$>
                         case fStyle of
                           Right style | isPreformattedStyle style ->
-                            codeBlock . stringifyInlines <$> matchInlineContent
+                            codeBlock . stringifyInlines <$>
+                              readingCode matchInlineContent
                           _ ->
                             constructPara (para <$> withNewStyle (isJust mbCustom)
                                                       matchInlineContent)
