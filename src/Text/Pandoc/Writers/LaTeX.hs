@@ -20,6 +20,7 @@ module Text.Pandoc.Writers.LaTeX (
     writeLaTeX
   , writeBeamer
   ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad.State.Strict
     ( MonadState(get, put),
       gets,
@@ -104,6 +105,7 @@ raiseBigNotes (x : xs)          = x : raiseBigNotes xs
 raiseBigNotes [] = []
 
 -- | Convert Pandoc to LaTeX.
+{-# SPECIALIZE writeLaTeX :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeLaTeX :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeLaTeX options document = do
   let Any hasBigNotes =
@@ -114,6 +116,7 @@ writeLaTeX options document = do
   evalStateT (pandocToLaTeX options document') $ startingState options
 
 -- | Convert Pandoc to LaTeX Beamer.
+{-# SPECIALIZE writeBeamer :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeBeamer :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeBeamer options document =
   evalStateT (pandocToLaTeX options document) $

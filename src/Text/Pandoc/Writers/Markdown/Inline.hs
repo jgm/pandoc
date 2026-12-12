@@ -17,6 +17,7 @@ module Text.Pandoc.Writers.Markdown.Inline (
   attrsToMarkua,
   linkDestination
   ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (when, liftM2)
 import Control.Monad.Reader
     ( asks, MonadReader(local) )
@@ -265,6 +266,7 @@ getReference attr label target = do
 
 
 -- | Convert list of Pandoc inline elements to markdown.
+{-# SPECIALIZE inlineListToMarkdown :: WriterOptions -> [Inline] -> MD PandocIO (Doc Text) #-}
 inlineListToMarkdown :: PandocMonad m => WriterOptions -> [Inline] -> MD m (Doc Text)
 inlineListToMarkdown opts ils = do
     inlist <- asks envInList

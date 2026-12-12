@@ -12,6 +12,7 @@
 Conversion of 'Pandoc' documents to ODT.
 -}
 module Text.Pandoc.Writers.ODT ( writeODT, writeFODT ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Codec.Archive.Zip
 import Control.Monad.Except (catchError, throwError)
 import Control.Monad.State.Strict (StateT, evalStateT, gets, modify, lift)
@@ -68,6 +69,7 @@ data ODTState = ODTState { stEntries :: [Entry]
 type O m = StateT ODTState m
 
 -- | Produce an ODT file from a Pandoc document.
+{-# SPECIALIZE writeODT :: WriterOptions -> Pandoc -> PandocIO B.ByteString #-}
 writeODT :: PandocMonad m
          => WriterOptions  -- ^ Writer options
          -> Pandoc         -- ^ Document to convert

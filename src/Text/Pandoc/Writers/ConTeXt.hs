@@ -14,6 +14,7 @@
 Conversion of 'Pandoc' format into ConTeXt.
 -}
 module Text.Pandoc.Writers.ConTeXt ( writeConTeXt ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (liftM, unless)
 import Control.Monad.State.Strict
     ( StateT, MonadState(put, get), gets, modify, evalStateT )
@@ -68,6 +69,7 @@ orderedListStyles :: [Char]
 orderedListStyles = cycle "narg"
 
 -- | Convert Pandoc to ConTeXt.
+{-# SPECIALIZE writeConTeXt :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeConTeXt :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeConTeXt options document =
   let defaultWriterState = WriterState

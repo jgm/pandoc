@@ -16,6 +16,7 @@ Conversion of 'Pandoc' documents to Emacs Org-Mode.
 Org-Mode:  <http://orgmode.org>
 -}
 module Text.Pandoc.Writers.Org (writeOrg) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (zipWithM)
 import Control.Monad.State.Strict
     ( StateT, gets, modify, evalStateT )
@@ -47,6 +48,7 @@ data WriterState =
 type Org = StateT WriterState
 
 -- | Convert Pandoc to Org.
+{-# SPECIALIZE writeOrg :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeOrg :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeOrg opts document = do
   let st = WriterState { stNotes = [],

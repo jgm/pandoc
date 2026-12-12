@@ -21,6 +21,7 @@ module Text.Pandoc.Writers.JATS
   , writeJatsPublishing
   , writeJatsArticleAuthoring
   ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Applicative ((<|>))
 import Control.Monad
 import Control.Monad.Reader
@@ -105,15 +106,18 @@ addCreditNames context =
 
 -- | Convert a @'Pandoc'@ document to JATS (Archiving and Interchange
 -- Tag Set.)
+{-# SPECIALIZE writeJatsArchiving :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeJatsArchiving :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeJatsArchiving = writeJats TagSetArchiving
 
 -- | Convert a @'Pandoc'@ document to JATS (Journal Publishing Tag Set.)
+{-# SPECIALIZE writeJatsPublishing :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeJatsPublishing :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeJatsPublishing = writeJats TagSetPublishing
 
 -- | Convert a @'Pandoc'@ document to JATS (Archiving and Interchange
 -- Tag Set.)
+{-# SPECIALIZE writeJatsArticleAuthoring :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeJatsArticleAuthoring :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeJatsArticleAuthoring = writeJats TagSetArticleAuthoring
 

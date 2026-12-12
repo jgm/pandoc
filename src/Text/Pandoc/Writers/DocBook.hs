@@ -13,6 +13,7 @@
 Conversion of 'Pandoc' documents to DocBook XML.
 -}
 module Text.Pandoc.Writers.DocBook ( writeDocBook4, writeDocBook5 ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad.Reader
 import Data.Generics (everywhere, mkT)
 import Data.List (nub, partition)
@@ -85,10 +86,12 @@ authorToDocBook opts name' = do
                in inTagsSimple "firstname" (literal $ escapeStringForXML firstname) $$
                   inTagsSimple "surname" (literal $ escapeStringForXML lastname)
 
+{-# SPECIALIZE writeDocBook4 :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeDocBook4 :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeDocBook4 opts d =
   runReaderT (writeDocBook opts d) DocBook4
 
+{-# SPECIALIZE writeDocBook5 :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeDocBook5 :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeDocBook5 opts d =
   runReaderT (writeDocBook opts d) DocBook5

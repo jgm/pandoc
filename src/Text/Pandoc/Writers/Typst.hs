@@ -17,6 +17,7 @@ Conversion of 'Pandoc' format into Typst markup
 module Text.Pandoc.Writers.Typst (
     writeTypst
   ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Text.Pandoc.Definition
 import Text.Pandoc.Class ( PandocMonad, report, runPure, fetchItem )
 import Text.Pandoc.ImageSize ( dimension, Dimension(Pixel), Direction(..),
@@ -56,6 +57,7 @@ import Unicode.Char (isXIDContinue)
 import qualified Data.ByteString as B
 
 -- | Convert Pandoc to Typst.
+{-# SPECIALIZE writeTypst :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeTypst :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeTypst options document =
   evalStateT (pandocToTypst options document)

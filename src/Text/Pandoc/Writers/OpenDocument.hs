@@ -14,6 +14,7 @@
 Conversion of 'Pandoc' documents to OpenDocument XML.
 -}
 module Text.Pandoc.Writers.OpenDocument ( writeOpenDocument ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (unless, liftM, when)
 import Control.Monad.State.Strict ( StateT(..), modify, gets, lift )
 import Data.Char (chr, isDigit, isLetter, isMark, ord)
@@ -294,6 +295,7 @@ handleSpaces s = case T.uncons s of
                  Nothing        -> pre
 
 -- | Convert Pandoc document to string in OpenDocument format.
+{-# SPECIALIZE writeOpenDocument :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeOpenDocument :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeOpenDocument opts (Pandoc meta blocks) = do
   setupTranslations meta

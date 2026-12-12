@@ -16,6 +16,7 @@
 Conversion of 'Pandoc' documents to docx.
 -}
 module Text.Pandoc.Writers.Docx ( writeDocx ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Codec.Archive.Zip
     ( Archive(zEntries),
       addEntryToArchive,
@@ -64,6 +65,7 @@ import Text.Pandoc.Writers.OOXML
 import Text.Pandoc.XML.Light as XML
 import Text.Collate.Lang (renderLang, Lang(..))
 
+{-# SPECIALIZE writeDocx :: WriterOptions -> Pandoc -> PandocIO BL.ByteString #-}
 writeDocx :: (PandocMonad m)
           => WriterOptions  -- ^ Writer options
           -> Pandoc         -- ^ Document to convert

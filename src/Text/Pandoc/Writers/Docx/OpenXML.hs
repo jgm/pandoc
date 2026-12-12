@@ -20,6 +20,7 @@ Conversion of 'Pandoc' documents to docx.
 -}
 module Text.Pandoc.Writers.Docx.OpenXML ( writeOpenXML, maxListLevel ) where
 
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (when, unless)
 import Control.Applicative ((<|>))
 import Control.Monad.Except (catchError)
@@ -275,6 +276,7 @@ sectionSeparator = do
 
 -- | Convert Pandoc document to rendered document contents plus two lists of
 -- OpenXML elements (footnotes and comments).
+{-# SPECIALIZE writeOpenXML :: WriterOptions -> Pandoc -> WS PandocIO (Text, [Element], [Element]) #-}
 writeOpenXML :: PandocMonad m
              => WriterOptions -> Pandoc
              -> WS m (Text, [Element], [Element])
