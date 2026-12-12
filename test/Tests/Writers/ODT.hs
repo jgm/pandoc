@@ -12,6 +12,7 @@ Tests for the ODT writers.
 -}
 module Tests.Writers.ODT (tests) where
 
+import Codec.Archive.Zip (findEntryByPath, fromEntry, toArchive)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
@@ -19,6 +20,7 @@ import Test.Tasty
 import Test.Tasty.HUnit
 import Text.Pandoc
 import Text.Pandoc.Builder
+import qualified Text.Pandoc.UTF8 as UTF8
 import qualified Text.Pandoc.XML.Light as XML
 
 -- | The @xlink:href@ of every image in a flat OpenDocument file.  The
@@ -49,6 +51,22 @@ tests =
                  writeFODT def{ writerLinkImages = True } doc'
       hrefs <- imageHrefs fodt
       ["lalune.jpg"] @=? hrefs
+  , testCase "inline image descriptions (#12228)" $ do
+      let input = doc $ para $
+            "See " <> image "lalune.jpg" "Image title"
+                            (strong "Café & <tag>" <> space <> math "x^2")
+            <> " and " <> image "lalune.jpg" "" mempty
+      odt <- runIOorExplode $ writeODT def input
+      entry <- maybe (assertFailure "Missing content.xml") return $
+        findEntryByPath "content.xml" (toArchive odt)
+      root <- either (assertFailure . T.unpack) return $
+        XML.parseXMLElement $ UTF8.toTextLazy $ fromEntry entry
+      let frame = XML.QName "frame"
+            (Just "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0") Nothing
+          desc = XML.QName "desc"
+            (Just "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0") Nothing
+      map (map XML.strContent . XML.findChildren desc) (XML.findElements frame root)
+        @?= [["Café & <tag> x^2"], []]
   ]
  where
   doc' = doc $ para $ image "lalune.jpg" "" mempty
