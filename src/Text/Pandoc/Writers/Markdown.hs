@@ -21,6 +21,7 @@ module Text.Pandoc.Writers.Markdown (
   writeCommonMark,
   writeMarkua,
   writePlain) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (foldM, zipWithM, MonadPlus(..), when, liftM)
 import Control.Monad.Reader ( asks, MonadReader(local) )
 import Control.Monad.State.Strict ( gets, modify )
@@ -59,6 +60,7 @@ import Text.Pandoc.Writers.Markdown.Types (MarkdownVariant(..),
 import Skylighting (lookupSyntax)
 
 -- | Convert Pandoc to Markdown.
+{-# SPECIALIZE writeMarkdown :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeMarkdown :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeMarkdown opts document =
   evalMD (pandocToMarkdown opts{
@@ -69,11 +71,13 @@ writeMarkdown opts document =
 
 -- | Convert Pandoc to plain text (like markdown, but without links,
 -- pictures, or inline formatting).
+{-# SPECIALIZE writePlain :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writePlain :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writePlain opts document =
   evalMD (pandocToMarkdown opts document) def{ envVariant = PlainText } def
 
 -- | Convert Pandoc to Commonmark.
+{-# SPECIALIZE writeCommonMark :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeCommonMark :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeCommonMark opts document =
   evalMD (pandocToMarkdown opts' document) def{ envVariant = Commonmark } def
@@ -92,6 +96,7 @@ writeCommonMark opts document =
                      else writerWrapText opts }
 
 -- | Convert Pandoc to Markua.
+{-# SPECIALIZE writeMarkua :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeMarkua :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeMarkua opts document =
   evalMD (pandocToMarkdown opts' document) def{ envVariant = Markua } def

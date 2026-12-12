@@ -14,6 +14,7 @@ Conversion of 'Pandoc' documents to roff man page format.
 
 -}
 module Text.Pandoc.Writers.Man ( writeMan ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad ( liftM, zipWithM, unless )
 import Control.Monad.State.Strict ( StateT, gets, modify, evalStateT )
 import Control.Monad.Trans (MonadTrans(lift))
@@ -41,6 +42,7 @@ import Skylighting (TokenType(..), SourceLine, FormatOptions, defaultFormatOpts,
                     defStyle, TokenStyle(..), Style(..))
 
 -- | Convert Pandoc to Man.
+{-# SPECIALIZE writeMan :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeMan :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeMan opts document =
   evalStateT (pandocToMan opts document) defaultWriterState
