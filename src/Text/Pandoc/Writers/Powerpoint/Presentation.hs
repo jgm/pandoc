@@ -554,7 +554,14 @@ multiParList :: [Block] -> Pres [Paragraph]
 multiParList [] = return []
 multiParList (b:bs) = do
   pProps <- asks envParaProps
-  p <- blockToParagraphs b
+  let b' = case b of
+             -- see #12231; workaround to avoid code font for list marker:
+             Plain ils@(Code{}:_) ->
+               Plain (Str "\8203":ils)
+             Para ils@(Code{}:_) ->
+               Para (Str "\8203":ils)
+             _ -> b
+  p <- blockToParagraphs b'
   let level = pPropLevel pProps
   ps <- local (\env -> env
                 { envParaProps = pProps
