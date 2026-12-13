@@ -1227,20 +1227,16 @@ htmlInBalanced f =
 -- never to be closed; passing these back in avoids scanning to the
 -- end of the input again for each of them.
 htmlElementInBalanced :: Monad m
-                      => Maybe UnclosedElements
+                      => Maybe UnclosedHtml
                       -> (Tag Text -> Bool)
-                      -> ParsecT Sources st m (Either UnclosedElements Text)
+                      -> ParsecT Sources st m (Either UnclosedHtml Text)
 htmlElementInBalanced known = htmlInBalancedWith known htmlElementTags
 
--- | An input text, and the lengths in bytes of what remains of it at
--- each element that is never closed.
-type UnclosedElements = (Text, IntSet.IntSet)
-
 htmlInBalancedWith :: Monad m
-                   => Maybe UnclosedElements
+                   => Maybe UnclosedHtml
                    -> (Text -> [Tag Text] -> Either [(Int, Int)] [Tag Text])
                    -> (Tag Text -> Bool)
-                   -> ParsecT Sources st m (Either UnclosedElements Text)
+                   -> ParsecT Sources st m (Either UnclosedHtml Text)
 htmlInBalancedWith known matchTags f = try $ do
   lookAhead (char '<')
   sources <- getInput
@@ -1257,7 +1253,8 @@ htmlInBalancedWith known matchTags f = try $ do
          Just u | isKnownUnclosed u sources -> return (Left u)
          _ -> case matchTags tn (t:rest) of
            Left [] -> mzero
-           Left open -> return $ Left (inp, remainingAt inp ((sr, sc) : open))
+           Left open -> return $ Left $
+             UnclosedHtml inp (offsetsAt inp ((sr, sc) : open))
            Right xs -> case reverse xs of
                         (TagClose _ : TagPosition er ec : _) -> do
                           let ls = er - sr
@@ -1273,27 +1270,26 @@ htmlInBalancedWith known matchTags f = try $ do
                         _ -> mzero
     _ -> mzero
 
-isKnownUnclosed :: UnclosedElements -> Sources -> Bool
-isKnownUnclosed (t, lens) sources@(Sources xs) =
-  n `IntSet.member` lens &&
-    TL.fromStrict (TU.dropWord8 (TU.lengthWord8 t - n) t) ==
-      sourcesToLazyText sources
-  where n = sum (map (TU.lengthWord8 . snd) xs)
+isKnownUnclosed :: UnclosedHtml -> Sources -> Bool
+isKnownUnclosed (UnclosedHtml t offsets) sources@(Sources xs) =
+  off `IntSet.member` offsets &&
+    TL.fromStrict (TU.dropWord8 off t) == sourcesToLazyText sources
+  where off = TU.lengthWord8 t - sum (map (TU.lengthWord8 . snd) xs)
 
--- | The lengths in bytes of what remains of the text at the given
--- tagsoup positions.
-remainingAt :: Text -> [(Int, Int)] -> IntSet.IntSet
-remainingAt txt = IntSet.fromList . go 1 1 txt . L.sort
+-- | The byte offsets in the text of the given tagsoup positions.
+offsetsAt :: Text -> [(Int, Int)] -> IntSet.IntSet
+offsetsAt txt = IntSet.fromList . go 1 1 txt . L.sort
   where
     go _ _ _ [] = []
     go r c s ps@(p:ps')
-      | (r, c) >= p = (if (r, c) == p then (TU.lengthWord8 s :) else id)
+      | (r, c) >= p = (if (r, c) == p then (offset s :) else id)
                         (go r c s ps')
       | otherwise = case T.uncons s of
           Nothing -> []
           Just ('\n', s') -> go (r + 1) 1 s' ps
           Just ('\t', s') -> go r (c + 8 - (c - 1) `mod` 8) s' ps
           Just (_, s') -> go r (c + 1) s' ps
+    offset s = TU.lengthWord8 txt - TU.lengthWord8 s
 
 htmlInBalanced' :: Text
                 -> [Tag Text]
