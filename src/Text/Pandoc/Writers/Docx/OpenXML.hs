@@ -314,6 +314,8 @@ writeOpenXML opts (Pandoc meta blocks) = do
              (docAuthors meta)
 
   doc' <- setFirstPara >> blocksToOpenXML opts blocks
+  unclosedComments <- M.keys . M.filter not <$> gets stCommentClosed
+  mapM_ (report . UnclosedComment) unclosedComments
   let body = vcat $ map (literal . showContent) doc'
   notes' <- gets (reverse . stFootnotes)
   comments <- gets (reverse . stComments)
@@ -956,6 +958,8 @@ inlineToOpenXML' opts (Span ("",["csl-indent"],[]) ils) =
 inlineToOpenXML' _ (Span (ident,["comment-start"],kvs) ils) = do
   let ident' = fromMaybe ident (lookup "comment-id" kvs <|> lookup "id" kvs)
       kvs' = filter ((\x -> x /= "comment-id" && x /= "id") . fst) kvs
+  modify $ \st -> st{ stCommentClosed = M.insert ident' False
+                       (stCommentClosed st) }
   modify $ \st -> st{ stComments = (("id",ident'):kvs', ils) : stComments st }
   return [ Elem $ mknode "w:commentRangeStart" [("w:id", ident')] () ]
 inlineToOpenXML' opts (Span (ident,["comment-end"],kvs) content) = do
@@ -963,6 +967,8 @@ inlineToOpenXML' opts (Span (ident,["comment-end"],kvs) content) = do
   let ident' = fromMaybe ident (lookup "comment-id" kvs <|> lookup "id" kvs)
   -- process nested content: see #8189
   nestedContent <- inlinesToOpenXML opts content
+  modify $ \st -> st{ stCommentClosed = M.insert ident' True
+                       (stCommentClosed st) }
   let thisCommentEnd =
         [ mknode "w:commentRangeEnd" [("w:id", ident')] ()
         , mknode "w:r" []

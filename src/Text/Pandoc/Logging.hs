@@ -107,6 +107,7 @@ data LogMessage =
   | UnsupportedCodePage Int
   | YamlWarning SourcePos Text
   | UnsupportedPdfStandard Text
+  | UnclosedComment Text
   deriving (Show, Eq, Data, Ord, Typeable, Generic)
 
 instance ToJSON LogMessage where
@@ -297,6 +298,8 @@ instance ToJSON LogMessage where
            ]
       UnsupportedPdfStandard s ->
            ["contents" .= s]
+      UnclosedComment ident ->
+           ["id" .= ident]
 
 showPos :: SourcePos -> Text
 showPos pos = Text.pack $ sn ++ "line " ++
@@ -448,6 +451,8 @@ showLogMessage msg =
        YamlWarning pos m -> "YAML warning (" <> showPos pos <> "): " <> m
        UnsupportedPdfStandard s ->
          "PDF standard '" <> s <> "' is not supported by LaTeX and will be ignored."
+       UnclosedComment ident ->
+         "comment-start with id '" <> ident <> "' has no corresponding comment-end."
 
 messageVerbosity :: LogMessage -> Verbosity
 messageVerbosity msg =
@@ -509,3 +514,4 @@ messageVerbosity msg =
        UnsupportedCodePage{}         -> WARNING
        YamlWarning{}                 -> WARNING
        UnsupportedPdfStandard{}      -> WARNING
+       UnclosedComment{}             -> WARNING

@@ -114,6 +114,7 @@ defaultWriterEnv = WriterEnv
 data WriterState = WriterState{
          stFootnotes      :: [Element]
        , stComments       :: [([(Text, Text)], [Inline])]
+       , stCommentClosed  :: M.Map Text Bool -- ^ map from ids to closed status
        , stSectionIds     :: Set.Set Text
        , stExternalLinks  :: M.Map Text Text
        , stImages         :: M.Map FilePath (String, String, Maybe MimeType, B.ByteString)
@@ -143,6 +144,7 @@ defaultWriterState :: WriterState
 defaultWriterState = WriterState{
         stFootnotes      = defaultFootnotes
       , stComments       = []
+      , stCommentClosed  = mempty
       , stSectionIds     = Set.empty
       , stExternalLinks  = M.empty
       , stImages         = M.empty
