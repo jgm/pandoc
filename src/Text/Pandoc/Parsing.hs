@@ -95,6 +95,7 @@ module Text.Pandoc.Parsing ( module Text.Pandoc.Sources,
                              defaultParserState,
                              HeaderType (..),
                              ParserContext (..),
+                             UnclosedHtml (..),
                              QuoteContext (..),
                              HasQuoteContext (..),
                              NoteTable,
@@ -352,6 +353,7 @@ import Text.Pandoc.Parsing.State
       NoteTable',
       ParserContext(..),
       ParserState(..),
-      SubstTable )
+      SubstTable,
+      UnclosedHtml(..) )
 import Text.Pandoc.Parsing.Future
     ( askF, asksF, returnF, runF, Future(..) )

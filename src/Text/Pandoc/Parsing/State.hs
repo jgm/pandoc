@@ -14,6 +14,7 @@ A default parser state with commonly used properties.
 module Text.Pandoc.Parsing.State
   ( ParserState (..)
   , ParserContext (..)
+  , UnclosedHtml (..)
   , HeaderType (..)
   , NoteTable
   , NoteTable'
@@ -26,6 +27,7 @@ module Text.Pandoc.Parsing.State
 where
 
 import Data.Default (Default (def))
+import Data.IntSet (IntSet)
 import Data.Text (Text)
 import Text.Parsec (SourcePos, getState, setState)
 import Text.Pandoc.Builder (Blocks, HasMeta (..), Inlines)
@@ -78,6 +80,18 @@ data ParserState = ParserState
   , stateContainers      :: [Text]        -- ^ parent include files
   , stateLogMessages     :: [LogMessage]  -- ^ log messages
   , stateMarkdownAttribute :: Bool        -- ^ True if in markdown=1 context
+  , stateUnclosedHtml    :: Maybe UnclosedHtml
+    -- ^ HTML elements known to have no closing tag
+  }
+
+-- | HTML elements known to have no closing tag, so that we don't
+-- scan to the end of the input again for each of them.
+data UnclosedHtml = UnclosedHtml
+  { unclosedInput   :: Text
+    -- ^ The input that was scanned
+  , unclosedOffsets :: IntSet
+    -- ^ Where each unclosed element's start tag begins in
+    -- 'unclosedInput', as a byte offset
   }
 
 instance Default ParserState where
@@ -167,6 +181,7 @@ defaultParserState = ParserState
   , stateContainers      = []
   , stateLogMessages     = []
   , stateMarkdownAttribute = False
+  , stateUnclosedHtml    = Nothing
   }
 
 type NoteTable = [(Text, Text)]
