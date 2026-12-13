@@ -30,8 +30,9 @@ extra-deps:
 - asciidoc-0.1.1.1
 - yamlet-1.0.0.1
 - yamlet-aeson-1.0.0.1
-- typst-0.12.1
 - ipynb-0.3
+- git: https://github.com/jgm/typst-hs.git
+  commit: afc47299041b4e8ad48d5ed1b51d06fc2803324f
 - git: https://github.com/jgm/citeproc.git
   commit: 4300a46bee141e83761e63254bd48225d66128fb
 - git: https://github.com/jgm/pandoc-types.git
