@@ -246,6 +246,10 @@ tests = let
       def
       "pptx/background-image/input.native"
       "pptx/background-image/output.pptx"
+    , pptxTests "Hidden slides"
+      def
+      "pptx/hidden-slides/input.native"
+      "pptx/hidden-slides/output.pptx"
     ]
   referenceSpecificTests =
     [ ooxmlTest

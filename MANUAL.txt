@@ -7347,6 +7347,18 @@ Slide 1 has background_image.png as its background.
 Slide 2 has a special image for its background, even though the heading has no content.
 ```
 
+## Hidden slides (pptx)
+
+In pptx output, a slide whose heading has the class `hidden`
+will be included in the presentation but hidden from the slide
+show (as with PowerPoint's "Hide Slide" command).  Conversely,
+the pptx reader adds the class `hidden` to the headings of
+hidden slides.
+
+```
+## Optional exercise {.hidden}
+```
+
 # EPUBs
 
 ## EPUB Metadata

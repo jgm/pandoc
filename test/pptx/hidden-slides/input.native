@@ -1,0 +1,9 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Header
+      1 ( "section" , [ "hidden" ] , [] ) [ Str "Section" ]
+  , Header 2 ( "shown" , [] , [] ) [ Str "Shown" ]
+  , Para [ Str "First" , Space , Str "slide." ]
+  , Header 2 ( "hidden" , [ "hidden" ] , [] ) [ Str "Hidden" ]
+  , Para [ Str "Second" , Space , Str "slide." ]
+  ]

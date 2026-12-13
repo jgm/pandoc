@@ -199,6 +199,7 @@ data Slide = Slide { slideId :: SlideId
                    , slideLayout :: Layout
                    , slideSpeakerNotes :: SpeakerNotes
                    , slideBackgroundImage :: Maybe FilePath
+                   , slideHidden :: Bool
                    } deriving (Show, Eq)
 
 newtype SlideId = SlideId T.Text
@@ -748,6 +749,7 @@ bodyBlocksToSlide _ (blk : blks) spkNotes
               (TwoColumnSlide [] shapesL shapesR)
               spkNotes
               Nothing
+              False
       let mkComparison blksL1  blksL2 blksR1 blksR2 = do
             shapesL1 <- blocksToShapes blksL1
             shapesL2 <- blocksToShapes blksL2
@@ -759,6 +761,7 @@ bodyBlocksToSlide _ (blk : blks) spkNotes
               (ComparisonSlide [] (shapesL1, shapesL2) (shapesR1, shapesR2))
               spkNotes
               Nothing
+              False
       let (blksL1, blksL2) = break notText blksL
           (blksR1, blksR2) = break notText blksR
       if (any null [blksL1, blksL2]) && (any null [blksR1, blksR2])
@@ -773,12 +776,12 @@ bodyBlocksToSlide _ (blk : blks) spkNotes
       clBlks' <- join . take 1 <$> splitBlocks columnBlks
       shapes <- blocksToShapes clBlks'
       sldId <- asks envCurSlideId
-      return $ Slide sldId (ContentSlide [] shapes) spkNotes Nothing
+      return $ Slide sldId (ContentSlide [] shapes) spkNotes Nothing False
 bodyBlocksToSlide _ (blk : blks) spkNotes = do
       sldId <- asks envCurSlideId
       inNoteSlide <- asks envInNoteSlide
       let mkSlide s =
-            Slide sldId s spkNotes Nothing
+            Slide sldId s spkNotes Nothing False
       if inNoteSlide
       then mkSlide . ContentSlide [] <$>
           forceFontSize noteSize (blocksToShapes (blk : blks))
@@ -811,14 +814,15 @@ bodyBlocksToSlide _ [] spkNotes = do
     BlankSlide
     spkNotes
     Nothing
+    False
 
 blocksToSlide' :: Int -> [Block] -> SpeakerNotes -> Pres Slide
-blocksToSlide' lvl (Header n (ident, _, attributes) ils : blks) spkNotes
+blocksToSlide' lvl (Header n (ident, classes, attributes) ils : blks) spkNotes
   | n < lvl = do
       registerAnchorId ident
       sldId <- asks envCurSlideId
       hdr <- inlinesToParElems ils
-      return $ Slide sldId (TitleSlide hdr) spkNotes backgroundImage
+      return $ Slide sldId (TitleSlide hdr) spkNotes backgroundImage hidden
   | n == lvl || lvl == 0 = do
       registerAnchorId ident
       hdr <- inlinesToParElems ils
@@ -832,8 +836,11 @@ blocksToSlide' lvl (Header n (ident, _, attributes) ils : blks) spkNotes
             ContentWithCaptionSlide _ text content -> ContentWithCaptionSlide hdr text content
             BlankSlide -> if all inlineIsBlank ils then BlankSlide else ContentSlide hdr []
             layout'                     -> layout'
-      return $ slide{slideLayout = layout, slideBackgroundImage = backgroundImage}
+      return $ slide{ slideLayout = layout
+                    , slideBackgroundImage = backgroundImage
+                    , slideHidden = hidden }
   where
+    hidden = "hidden" `elem` classes
     backgroundImage = T.unpack <$> (lookup "background-image" attributes
                                    <|> lookup "data-background-image" attributes)
 blocksToSlide' lvl blks spkNotes = bodyBlocksToSlide lvl blks spkNotes
@@ -926,12 +933,13 @@ getMetaSlide  = do
          (MetadataSlide title subtitle authors date)
          speakerNotes
          Nothing
+         False
 
 addSpeakerNotesToMetaSlide :: Slide -> [Block] -> Pres (Slide, [Block])
-addSpeakerNotesToMetaSlide (Slide sldId layout@MetadataSlide{} spkNotes backgroundImage) blks =
+addSpeakerNotesToMetaSlide (Slide sldId layout@MetadataSlide{} spkNotes backgroundImage hidden) blks =
   do let (ntsBlks, blks') = span isNotesDiv blks
      spkNotes' <- mconcat <$> mapM blockToSpeakerNotes ntsBlks
-     return (Slide sldId layout (spkNotes <> spkNotes') backgroundImage, blks')
+     return (Slide sldId layout (spkNotes <> spkNotes') backgroundImage hidden, blks')
 addSpeakerNotesToMetaSlide sld blks = return (sld, blks)
 
 makeTOCSlide :: [Block] -> Pres Slide
@@ -1067,7 +1075,7 @@ emptyLayout layout = case layout of
 
 
 emptySlide :: Slide -> Bool
-emptySlide (Slide _ layout notes backgroundImage)
+emptySlide (Slide _ layout notes backgroundImage _)
   = (notes == mempty)
   && emptyLayout layout
   && isNothing backgroundImage
