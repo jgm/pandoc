@@ -20,6 +20,7 @@ TODO:
 -}
 
 module Text.Pandoc.Writers.Ms ( writeMs ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad.State.Strict
     ( gets, modify, evalStateT, runState, State )
 import Control.Monad ( MonadPlus(mplus), liftM, unless, forM )
@@ -55,6 +56,7 @@ import qualified Data.Text.Encoding as TE
 import qualified Data.ByteString as B
 
 -- | Convert Pandoc to Ms.
+{-# SPECIALIZE writeMs :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeMs :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeMs opts document =
   evalStateT (pandocToMs opts document) defaultWriterState

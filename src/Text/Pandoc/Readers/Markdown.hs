@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fspecialise-aggressively #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE BangPatterns        #-}
 {-# LANGUAGE FlexibleContexts    #-}
@@ -23,10 +24,12 @@ module Text.Pandoc.Readers.Markdown (
 import Control.Monad
 import Control.Monad.Except (throwError)
 import qualified Data.Bifunctor as Bifunctor
-import Data.Char (isAlphaNum, isDigit, isLetter, isPunctuation, isSpace)
+import Data.Char (isAlphaNum, isAsciiLower, isAsciiUpper, isDigit, isLetter,
+                  isPunctuation, isSpace)
 import Data.List (transpose, elemIndex, sortOn)
 import qualified Data.List as L
 import qualified Data.Map as M
+import qualified Text.Pandoc.MetaFields as MF
 import Data.Maybe
 import qualified Data.Set as Set
 import qualified Data.Attoparsec.Text as A
@@ -41,6 +44,7 @@ import Text.HTML.TagSoup hiding (Row)
 import Text.Pandoc.Builder (Blocks, Inlines)
 import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Class.PandocMonad (PandocMonad (..), report)
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Text.Pandoc.Definition as Pandoc
 import Text.Pandoc.Emoji (emojiToInline)
 import Safe.Foldable (maximumBounded)
@@ -48,7 +52,8 @@ import Text.Pandoc.Logging
 import Text.Pandoc.Options
 import Text.Pandoc.Walk (walk)
 import Text.Pandoc.Parsing hiding (tableCaption)
-import Text.Pandoc.Readers.HTML (htmlInBalanced, htmlTag, isBlockTag,
+import Text.Pandoc.Readers.HTML (htmlInBalanced, htmlElementInBalanced,
+                                 htmlTag, isBlockTag,
                                  isInlineTag, isTextTag)
 import Text.Pandoc.Readers.HTML.TagCategories (voidTags)
 import Text.Pandoc.Readers.LaTeX (applyMacros, rawLaTeXBlock, rawLaTeXInline)
@@ -68,6 +73,7 @@ readMarkdown :: (PandocMonad m, ToSources a)
              => ReaderOptions -- ^ Reader options
              -> a             -- ^ Input
              -> m Pandoc
+{-# SPECIALIZE readMarkdown :: ToSources a => ReaderOptions -> a -> PandocIO Pandoc #-}
 readMarkdown opts s = do
   parsed <- readWithM parseMarkdown def{ stateOptions = opts }
                 (ensureFinalNewlines 3 (toSources s))
@@ -135,6 +141,20 @@ isBulletListMarker '*' = True
 isBulletListMarker '+' = True
 isBulletListMarker '-' = True
 isBulletListMarker _   = False
+
+-- | Whether the line is indented, and its first non-space character.
+lineStart :: Sources -> (Bool, Maybe Char)
+lineStart (Sources ((_, t) : _)) =
+  (maybe True (isSpaceOrTab . fst) (T.uncons t),
+   fst <$> T.uncons (T.dropWhile isSpaceOrTab t))
+lineStart _ = (True, Nothing)
+
+isSpaceOrTab :: Char -> Bool
+isSpaceOrTab c = c == ' ' || c == '\t'
+
+isOrderedListStartChar :: Char -> Bool
+isOrderedListStartChar c =
+  isAsciiLower c || isAsciiUpper c || isDigit c || c == '(' || c == '#' || c == '@'
 
 isHruleChar :: Char -> Bool
 isHruleChar '*' = True
@@ -220,15 +240,27 @@ litBetweenNoSpace op cl = try $ do
 inBalancedBrackets :: PandocMonad m
                    => MarkdownParser m (F a)
                    -> MarkdownParser m (F a)
-inBalancedBrackets innerParser =
-  try $ char '[' >> withRaw (go 1) >>=
-          parseFromString innerParser . stripBracket . snd
+inBalancedBrackets = inBalancedBracketsFollowedBy (return ())
+
+-- | Like 'inBalancedBrackets', but checks the parser for what
+-- follows the closing bracket before parsing the contents.
+inBalancedBracketsFollowedBy :: PandocMonad m
+                             => MarkdownParser m ()
+                             -> MarkdownParser m (F a)
+                             -> MarkdownParser m (F a)
+inBalancedBracketsFollowedBy follow innerParser =
+  try $ char '[' >> withRaw (go 1) >>= \(_, raw) ->
+          lookAhead follow >>
+          parseFromString innerParser (stripBracket raw)
   where stripBracket t = case T.unsnoc t of
           Just (t', ']') -> t'
           _              -> t
         go :: PandocMonad m => Int -> MarkdownParser m ()
         go 0 = return ()
         go openBrackets =
+          (takeWhile1P (`notElem` ['\\','`','$','\n','<','[',']'])
+             >> go openBrackets)
+          <|>
           (() <$ (escapedChar <|>
                 code <|>
                 math <|>
@@ -325,7 +357,7 @@ mmdTitleBlock = do
     let kvPairs = firstPair : restPairs
     blanklines
     updateState $ \st -> st{ stateMeta' = stateMeta' st <>
-                               return (Meta $ M.fromList kvPairs) }
+                               return (Meta $ MF.fromList kvPairs) }
 
 kvPair :: PandocMonad m => Bool -> MarkdownParser m (Text, MetaValue)
 kvPair allowEmpty = try $ do
@@ -485,28 +517,32 @@ parseBlocks = mconcat <$> manyTill block eof
 
 block :: PandocMonad m => MarkdownParser m (F Blocks)
 block = do
-  res <- choice [ mempty <$ blanklines
-               , codeBlockFenced
-               , yamlMetaBlock'
+  inp <- getInput
+  let (indented, firstChar) = lineStart inp
+      onlyIf ok p = if ok then p else mzero
+      startingWith ok = onlyIf (maybe True ok firstChar)
+  res <- choice [ startingWith (== '\n') (mempty <$ blanklines)
+               , startingWith (`elem` ['`', '~']) codeBlockFenced
+               , startingWith (== '-') yamlMetaBlock'
                -- note: bulletList needs to be before header because of
                -- the possibility of empty list items: -
-               , bulletList
-               , divHtml
-               , divFenced
+               , startingWith isBulletListMarker bulletList
+               , startingWith (== '<') divHtml
+               , startingWith (== ':') divFenced
                , header
                , lhsCodeBlock
-               , htmlBlock
-               , table
-               , codeBlockIndented
-               , rawTeXBlock
-               , lineBlock
-               , blockQuote
-               , hrule
-               , orderedList
+               , startingWith (== '<') htmlBlock
+               , onlyIf (mayStartTable inp) table
+               , onlyIf indented codeBlockIndented
+               , startingWith (== '\\') rawTeXBlock
+               , startingWith (== '|') lineBlock
+               , startingWith (== '>') blockQuote
+               , startingWith isHruleChar hrule
+               , startingWith isOrderedListStartChar orderedList
                , definitionList
-               , noteBlock
-               , referenceKey
-               , abbrevKey
+               , startingWith (== '[') noteBlock
+               , startingWith (== '[') referenceKey
+               , startingWith (== '*') abbrevKey
                , para
                , plain
                ] <?> "block"
@@ -1154,7 +1190,7 @@ htmlBlock' = try $ do
                 else return $ B.rawBlock "html" first
 
 strictHtmlBlock :: PandocMonad m => MarkdownParser m Text
-strictHtmlBlock = htmlInBalanced (not . isInlineTag)
+strictHtmlBlock = htmlElementInBalanced (not . isInlineTag)
 
 rawVerbatimBlock :: PandocMonad m => MarkdownParser m Text
 rawVerbatimBlock = htmlInBalanced isVerbTag
@@ -1522,6 +1558,19 @@ scanForPipe = do
        (_, T.uncons -> Just ('|', _)) -> return ()
        _                              -> mzero
 
+-- | False if no kind of table or table caption can start here.
+mayStartTable :: Sources -> Bool
+mayStartTable (Sources ((_, t) : more))
+  | T.null rest2, not (null more) = True  -- can't see the next line
+  | otherwise = startsWithOneOf "-+|:Tt" line1 || T.any (== '|') line1 ||
+                startsWithOneOf "-+|:=" line2
+ where
+  (line1, rest1) = T.break (== '\n') t
+  (line2, rest2) = T.break (== '\n') (T.drop 1 rest1)
+  startsWithOneOf cs l = maybe False ((`elem` (cs :: String)) . fst)
+                           (T.uncons (T.dropWhile isSpaceOrTab l))
+mayStartTable _ = True
+
 table :: PandocMonad m => MarkdownParser m (F Blocks)
 table = try $ do
   (frontCaption, frontAttr) <- option (Nothing, nullAttr)
@@ -1868,7 +1917,8 @@ source = do
         return $ "(" <> result <> ")"
   let linkTitle' = try $ spnl >> linkTitle
   let urlChunk = do
-        try parenthesizedChars
+        takeWhile1P (`notElem` ['(',')',' ','\n','\r','\\','&'])
+          <|> try parenthesizedChars
           <|> (notFollowedBy (oneOf "\n\r )") >> litChar)
           <|> (lookAhead (oneOf "\n\r") >> notFollowedBy linkTitle' >> litChar)
           <|> try (takeWhile1P (\x -> x == ' ' || x == '\t')
@@ -1936,7 +1986,7 @@ bracketedSpan = do
   guardEnabled Ext_bracketed_spans
   try $ do
     guardDisabled Ext_footnotes <|> notFollowedBy' noteMarker
-    lab <- inBalancedBrackets inlines
+    lab <- inBalancedBracketsFollowedBy (void (char '{')) inlines
     attr <- attributes
     return $ wrapSpan attr <$> lab
 

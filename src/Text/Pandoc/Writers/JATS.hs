@@ -21,12 +21,14 @@ module Text.Pandoc.Writers.JATS
   , writeJatsPublishing
   , writeJatsArticleAuthoring
   ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Applicative ((<|>))
 import Control.Monad
 import Control.Monad.Reader
 import Control.Monad.State
 import Data.Generics (everywhere, mkT)
 import qualified Data.Map as M
+import qualified Data.HashMap.Strict.InsOrd as OM
 import Data.Maybe (fromMaybe, listToMaybe, isNothing)
 import Data.Time (toGregorian, Day, parseTimeM, defaultTimeLocale, formatTime)
 import qualified Data.Text as T
@@ -104,15 +106,18 @@ addCreditNames context =
 
 -- | Convert a @'Pandoc'@ document to JATS (Archiving and Interchange
 -- Tag Set.)
+{-# SPECIALIZE writeJatsArchiving :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeJatsArchiving :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeJatsArchiving = writeJats TagSetArchiving
 
 -- | Convert a @'Pandoc'@ document to JATS (Journal Publishing Tag Set.)
+{-# SPECIALIZE writeJatsPublishing :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeJatsPublishing :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeJatsPublishing = writeJats TagSetPublishing
 
 -- | Convert a @'Pandoc'@ document to JATS (Archiving and Interchange
 -- Tag Set.)
+{-# SPECIALIZE writeJatsArticleAuthoring :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeJatsArticleAuthoring :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeJatsArticleAuthoring = writeJats TagSetArticleAuthoring
 
@@ -193,7 +198,7 @@ docToJATS opts (Pandoc meta blocks') = do
                Nothing  -> NullVal
                Just day ->
                  let (y,m,d) = toGregorian day
-                 in  MapVal . Context $ M.fromList
+                 in  MapVal . Context $ OM.fromList
                       [("year" :: Text, SimpleVal $ text $ show y)
                       ,("month", SimpleVal $ text $ show m)
                       ,("day", SimpleVal $ text $ show d)

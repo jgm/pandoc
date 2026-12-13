@@ -163,7 +163,7 @@ checkdocs:
 .PHONY: checkdocs
 
 bench: ## build and run benchmarks
-	cabal bench --benchmark-options='$(BENCHARGS)' 2>&1 | tee "bench_$(TIMESTAMP).txt"
+	cabal bench -O1 --benchmark-options='$(BENCHARGS)' 2>&1 | tee "bench_$(TIMESTAMP).txt"
 .PHONY: bench
 
 reformat: ## reformat with stylish-haskell

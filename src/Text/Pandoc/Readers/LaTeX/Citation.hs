@@ -11,7 +11,9 @@ import Text.Pandoc.Readers.LaTeX.Parsing
 import Text.Pandoc.Builder as B
 import qualified Data.Map as M
 import Data.Maybe (fromMaybe)
+import Text.Pandoc.TeX (Tok (..), TokType (..))
 import Data.Text (Text)
+import qualified Data.Text as T
 import Control.Applicative ((<|>), optional, many)
 import Control.Monad (mzero)
 import Text.Pandoc.Parsing hiding (blankline, many, mathDisplay, mathInline,
@@ -129,12 +131,20 @@ simpleCiteArgs inline = try $ do
 citationLabel :: PandocMonad m => LP m Text
 citationLabel  = do
   sp
-  untokenize <$>
-    (many1 (satisfyTok isWordTok <|> symbolIn bibtexKeyChar)
-          <* sp
-          <* optional (symbol ',')
-          <* sp)
-  where bibtexKeyChar = ".:;?!`'()/*@_+=-&[]" :: [Char]
+  parts <- many1 ((Left <$> try bracedNoSp) <|> (Right <$> satisfyTok isKeyTok))
+  sp
+  optional (symbol ',')
+  sp
+  -- as in LaTeX, the braces around a whole key are removed:
+  return $ case parts of
+    [Left toks] -> untokenize toks
+    _ -> T.concat $ map (either braces (untokenize . (:[]))) parts
+  where
+    braces toks = "{" <> untokenize toks <> "}"
+    -- a key may contain any character but a comma, a space or a brace:
+    isKeyTok (Tok _ Word _) = True
+    isKeyTok (Tok _ Symbol t) = t `notElem` [",", "{", "}"]
+    isKeyTok _ = False
 
 cites :: PandocMonad m
       => LP m Inlines -> CitationMode -> Bool -> LP m [Citation]

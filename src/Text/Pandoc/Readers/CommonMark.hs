@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fspecialise-aggressively #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE ScopedTypeVariables #-}

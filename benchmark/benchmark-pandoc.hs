@@ -34,40 +34,47 @@ import Text.Pandoc.Format (FlavoredFormat(..))
 import System.IO.Temp
 import Data.Maybe
 
+-- | Run a benchmarked action in 'PandocIO' (the monad used by the
+-- pandoc executable), with the sample's media in the media bag.
+-- Verbosity is set to ERROR so that warnings aren't printed.
+runBench :: [(FilePath, MimeType, BL.ByteString)] -> PandocIO a -> IO a
+runBench imgs action = either (error . show) id <$> runIO (do
+  setVerbosity ERROR
+  mapM_ (\(fp,mt,bs) -> insertMedia fp (Just mt) bs) imgs
+  action)
+
+-- Note: readers and writers must be obtained via 'getReader' and
+-- 'getWriter' at type 'PandocIO', so that the SPECIALIZE rules for
+-- PandocIO fire, as they do in the pandoc executable.
 readerBench :: [(FilePath, MimeType, BL.ByteString)]
             -> Pandoc
             -> T.Text
-            -> Maybe Benchmark
+            -> IO (Maybe Benchmark)
 readerBench _ _ name
-  | name `elem` ["bibtex", "biblatex", "csljson"] = Nothing
-readerBench imgs doc name = either (const Nothing) Just $
-  runPure $ do
+  | name `elem` ["bibtex", "biblatex", "csljson"] = pure Nothing
+readerBench imgs doc name = either (const Nothing) Just <$>
+  runIO (do
+    setVerbosity ERROR
     (rdr, rexts) <- getReader $ FlavoredFormat name mempty
     (wtr, wexts) <- getWriter $ FlavoredFormat name mempty
-    tpl <- compileDefaultTemplate name 
+    tpl <- compileDefaultTemplate name
     case (rdr, wtr) of
       (TextReader r, TextWriter w) -> do
         inp <- w def{ writerWrapText = WrapAuto
                     , writerExtensions = wexts
                     , writerTemplate = Just tpl } doc
         return $ bench (T.unpack name)
-               $ nf (\x -> either (error . show) id $
-                       runPure $ do
-                         mapM_ (\(fp,mt,bs) -> insertMedia fp (Just mt) bs) imgs
-                         r def x)
-                    inp
+               $ nfAppIO (\x -> runBench imgs (r def{readerExtensions = rexts} x))
+                         inp
       (ByteStringReader r, ByteStringWriter w) -> do
         inp <- w def{ writerWrapText = WrapAuto
                     , writerExtensions = wexts
                     , writerTemplate = Just tpl } doc
         return $ bench (T.unpack name)
-               $ nf (\x -> either (error . show) id $
-                       runPure $ do
-                         mapM_ (\(fp,mt,bs) -> insertMedia fp (Just mt) bs) imgs
-                         r def{readerExtensions = rexts} x)
-                    inp
+               $ nfAppIO (\x -> runBench imgs (r def{readerExtensions = rexts} x))
+                         inp
       _ -> throwError $ PandocSomeError $ "text/bytestring format mismatch: "
-                           <> name
+                           <> name)
 
 getSample :: FilePath -> IO (Pandoc, [(FilePath, MimeType, BL.ByteString)])
 getSample fp = do
@@ -89,29 +96,22 @@ getSample fp = do
 writerBench :: [(FilePath, MimeType, BL.ByteString)]
             -> Pandoc
             -> T.Text
-            -> Maybe Benchmark
+            -> IO (Maybe Benchmark)
 writerBench _ _ name
-  | name `elem` ["bibtex", "biblatex", "csljson"] = Nothing
-writerBench imgs doc name = either (const Nothing) Just $
-  runPure $ do
+  | name `elem` ["bibtex", "biblatex", "csljson"] = pure Nothing
+writerBench imgs doc name = either (const Nothing) Just <$>
+  runIO (do
+    setVerbosity ERROR
     (wtr, wexts) <- getWriter $ FlavoredFormat name mempty
     tpl <- compileDefaultTemplate name
     let opts = def{ writerExtensions = wexts, writerTemplate = Just tpl }
     case wtr of
       TextWriter writerFun ->
         return $ bench (T.unpack name)
-               $ nf (\d -> either (error . show) id $
-                       runPure $ do
-                         mapM_ (\(fp,mt,bs) -> insertMedia fp (Just mt) bs) imgs
-                         writerFun opts d)
-                    doc
+               $ nfAppIO (\d -> runBench imgs (writerFun opts d)) doc
       ByteStringWriter writerFun ->
         return $ bench (T.unpack name)
-               $ nf (\d -> either (error . show) id $
-                       runPure $ do
-                         mapM_ (\(fp,mt,bs) -> insertMedia fp (Just mt) bs) imgs
-                         writerFun opts d)
-                    doc
+               $ nfAppIO (\d -> runBench imgs (writerFun opts d)) doc)
 
 -- | A large inline sequence exercising both the common constructors
 -- and the ones 'stringify' special-cases ('Quoted', 'Note', 'Cite').
@@ -129,13 +129,15 @@ bigInlines = concat $ replicate 1000
 main :: IO ()
 main = do
   (doc, imgs) <- getSample "benchmark/sample.md"
+  writerBenches <- catMaybes <$>
+    mapM (writerBench imgs doc . fst)
+         (sortOn fst writers :: [(T.Text, Writer PandocIO)])
+  readerBenches <- catMaybes <$>
+    mapM (readerBench imgs doc . fst)
+         (sortOn fst readers :: [(T.Text, Reader PandocIO)])
   defaultMain $
-    [ bgroup "writers" $ mapMaybe (writerBench imgs doc . fst)
-                            (sortOn fst
-                              writers :: [(T.Text, Writer PandocPure)])
-    , bgroup "readers" $ mapMaybe (readerBench imgs doc . fst)
-                            (sortOn fst
-                               readers :: [(T.Text, Reader PandocPure)])
+    [ bgroup "writers" writerBenches
+    , bgroup "readers" readerBenches
     , env (pure $ force bigInlines) $ \ils ->
       bgroup "stringify"
         [ bench "stringify" $ nf stringify ils

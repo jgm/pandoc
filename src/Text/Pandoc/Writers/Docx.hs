@@ -16,6 +16,7 @@
 Conversion of 'Pandoc' documents to docx.
 -}
 module Text.Pandoc.Writers.Docx ( writeDocx ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Codec.Archive.Zip
     ( Archive(zEntries),
       addEntryToArchive,
@@ -37,6 +38,7 @@ import Data.Char (isSpace)
 import Data.List (isPrefixOf, isSuffixOf)
 import Data.String (fromString)
 import qualified Data.Map as M
+import qualified Text.Pandoc.MetaFields as MF
 import Data.Maybe (fromMaybe, mapMaybe, maybeToList)
 import qualified Data.Set as Set
 import qualified Data.Text as T
@@ -63,6 +65,7 @@ import Text.Pandoc.Writers.OOXML
 import Text.Pandoc.XML.Light as XML
 import Text.Collate.Lang (renderLang, Lang(..))
 
+{-# SPECIALIZE writeDocx :: WriterOptions -> Pandoc -> PandocIO BL.ByteString #-}
 writeDocx :: (PandocMonad m)
           => WriterOptions  -- ^ Writer options
           -> Pandoc         -- ^ Document to convert
@@ -797,7 +800,7 @@ mkCorePropsEntry epochtime utctime meta =
           $ mktnode "dc:title" [] (stringifyInlines $ docTitle meta)
           : mktnode "dc:creator" [] (T.intercalate "; " (map stringifyInlines $ docAuthors meta))
           : [ mktnode (M.findWithDefault "" k extraCorePropsMap) [] (lookupMetaString' k meta)
-            | k <- M.keys (unMeta meta), k `elem` extraCoreProps]
+            | k <- map fst (MF.toList (unMeta meta)), k `elem` extraCoreProps]
           ++ mknode "cp:keywords" [] (T.intercalate ", " keywords)
           : (\x -> [ mknode "dcterms:created" [("xsi:type","dcterms:W3CDTF")] x
                    , mknode "dcterms:modified" [("xsi:type","dcterms:W3CDTF")] x
@@ -810,7 +813,7 @@ mkCustomPropsEntry epochtime meta =
   let extraCoreProps = ["subject","lang","category","description"]
       customProperties :: [(Text, Text)]
       customProperties = [ (k, lookupMetaString k meta)
-                         | k <- M.keys (unMeta meta)
+                         | k <- map fst (MF.toList (unMeta meta))
                          , k `notElem` (["title", "author", "keywords"]
                                        ++ extraCoreProps)]
       mkCustomProp (k, v) pid = mknode "property"

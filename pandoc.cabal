@@ -252,6 +252,9 @@ extra-source-files:
                  test/command/chap2/spider.png
                  test/command/chap1/text.md
                  test/command/chap2/text.md
+                 test/command/defaults-metadata-order-parent.yaml
+                 test/command/defaults-metadata-order.json
+                 test/command/defaults-metadata-order.yaml
                  test/command/defaults1.yaml
                  test/command/defaults2.yaml
                  test/command/defaults3.yaml
@@ -562,12 +565,12 @@ library
                  commonmark-extensions >= 0.2.8    && < 0.3,
                  commonmark-pandoc     >= 0.3.0.2  && < 0.4,
                  containers            >= 0.6.0.1  && < 0.9,
-                 crypton               >= 1.0      && < 2.3,
+                 crypton               >= 1.0      && < 2.4,
                  data-default          >= 0.4      && < 0.9,
                  deepseq               >= 1.3      && < 1.6,
                  directory             >= 1.2.5    && < 1.4,
                  doclayout             >= 0.6      && < 0.7,
-                 doctemplates          >= 0.11.1   && < 0.12,
+                 doctemplates          >= 0.12     && < 0.13,
                  emojis                >= 0.1.6    && < 0.2,
                  exceptions            >= 0.8      && < 0.11,
                  file-embed            >= 0.0      && < 0.1,
@@ -580,14 +583,15 @@ library
                  mime-types            >= 0.1.1    && < 0.2,
                  mtl                   >= 2.3      && < 2.4,
                  network-uri           >= 2.6      && < 2.8,
-                 pandoc-types          >= 1.23.1.2 && < 1.24,
+                 insert-ordered-containers >= 0.4  && < 0.5,
+                 pandoc-types          >= 1.24     && < 1.25,
                  parsec                >= 3.1      && < 3.2,
                  process               >= 1.2.3    && < 1.7,
                  random                >= 1.2      && < 1.4,
                  safe                  >= 0.3.18   && < 0.4,
                  scientific            >= 0.3      && < 0.4,
-                 skylighting           >= 0.15.0.1 && < 0.16,
-                 skylighting-core      >= 0.15.0.1 && < 0.16,
+                 skylighting           >= 0.16     && < 0.17,
+                 skylighting-core      >= 0.16     && < 0.17,
                  split                 >= 0.2      && < 0.3,
                  syb                   >= 0.1      && < 0.8,
                  tagsoup               >= 0.14.6   && < 0.15,
@@ -622,7 +626,7 @@ library
                  http-client           >= 0.4.30   && < 0.8,
                  http-client-tls       >= 0.2.4    && < 0.5,
                  network               >= 2.6      && < 3.3,
-                 tls                   >= 2.0.1    && < 2.6
+                 tls                   >= 2.0.1    && < 2.7
   hs-source-dirs:  src
 
   exposed-modules: Text.Pandoc,
@@ -875,12 +879,12 @@ test-suite test-pandoc
                   Diff              >= 0.2     && < 2.1,
                   Glob              >= 0.7     && < 0.11,
                   bytestring        >= 0.9     && < 0.13,
-                  containers        >= 0.4.2.1 && < 0.9,
                   directory         >= 1.2.5   && < 1.4,
-                  doctemplates      >= 0.11.1  && < 0.12,
+                  doctemplates      >= 0.12    && < 0.13,
                   filepath          >= 1.1     && < 1.6,
                   mtl               >= 2.2     && < 2.4,
-                  pandoc-types      >= 1.23.1  && < 1.24,
+                  insert-ordered-containers >= 0.4 && < 0.5,
+                  pandoc-types      >= 1.24    && < 1.25,
                   process           >= 1.2.3   && < 1.7,
                   tasty             >= 0.11    && < 1.6,
                   tasty-golden      >= 2.3     && < 2.4,

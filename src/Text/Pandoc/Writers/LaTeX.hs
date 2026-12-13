@@ -20,6 +20,7 @@ module Text.Pandoc.Writers.LaTeX (
     writeLaTeX
   , writeBeamer
   ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad.State.Strict
     ( MonadState(get, put),
       gets,
@@ -42,6 +43,7 @@ import qualified Data.Text as T
 import Network.URI (unEscapeString)
 import Text.DocTemplates (Context(..), FromContext(lookupContext), Val(..))
 import qualified Data.Map as M
+import qualified Data.HashMap.Strict.InsOrd as OM
 import Text.Collate.Lang (renderLang)
 import Text.Pandoc.Class.PandocMonad (PandocMonad, getPOSIXTime, lookupEnv,
                                       report, toLang)
@@ -103,6 +105,7 @@ raiseBigNotes (x : xs)          = x : raiseBigNotes xs
 raiseBigNotes [] = []
 
 -- | Convert Pandoc to LaTeX.
+{-# SPECIALIZE writeLaTeX :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeLaTeX :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeLaTeX options document = do
   let Any hasBigNotes =
@@ -113,6 +116,7 @@ writeLaTeX options document = do
   evalStateT (pandocToLaTeX options document') $ startingState options
 
 -- | Convert Pandoc to LaTeX Beamer.
+{-# SPECIALIZE writeBeamer :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeBeamer :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeBeamer options document =
   evalStateT (pandocToLaTeX options document) $
@@ -296,7 +300,7 @@ pandocToLaTeX options (Pandoc meta blocks) = do
                       _   -> id) .
                   maybe id (defField "pdf-trailer-id") trailerID $
                   (if not (null (pdfStandards pdfStd)) || isJust (pdfVersion pdfStd)
-                    then resetField "pdfstandard" $ MapVal $ Context $ M.fromList
+                    then resetField "pdfstandard" $ MapVal $ Context $ OM.fromList
                            [ ("standards", ListVal $ map (SimpleVal . literal) (pdfStandards pdfStd))
                            , ("version", maybe NullVal (SimpleVal . literal) (pdfVersion pdfStd))
                            , ("tagging", BoolVal (pdfTagging pdfStd))

@@ -438,7 +438,7 @@ pngSize img =
 -- | Convert dots per meter to dots per inch, using the same integer
 -- arithmetic as JuicyPixels for consistency.
 dpmToDpi :: Integer -> Integer
-dpmToDpi z = z * 254 `div` 10000
+dpmToDpi z = round $ (fromIntegral z * 254) / 10000
 
 -- | Extract JPEG size from the header, without decoding any image
 -- data.  Scans the marker segments preceding the entropy-coded data

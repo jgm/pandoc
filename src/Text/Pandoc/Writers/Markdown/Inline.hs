@@ -17,6 +17,7 @@ module Text.Pandoc.Writers.Markdown.Inline (
   attrsToMarkua,
   linkDestination
   ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (when, liftM2)
 import Control.Monad.Reader
     ( asks, MonadReader(local) )
@@ -91,8 +92,6 @@ escapeText opts = T.pack . go' . T.unpack
   go ('!':'[':cs) = '\\':'!':'[': go cs
   go ('=':'=':cs)
     | isEnabled Ext_mark opts = '\\':'=':go ('=':cs)
-  go ('~':'~':cs)
-    | isEnabled Ext_strikeout opts = '\\':'~':go ('~':cs)
   go ('&':cs)
     | Right _ <- parse characterReference "" ('&':cs)
     = '\\':'&': go cs
@@ -103,13 +102,14 @@ escapeText opts = T.pack . go' . T.unpack
        '`' -> '\\':c:go cs
        '*' -> '\\':c:go cs
        '_' -> '\\':c:go cs
+       '~' | isEnabled Ext_strikeout opts ||
+             isEnabled Ext_subscript opts -> '\\':c:go cs
        '>' | isEnabled Ext_all_symbols_escapable opts -> '\\':'>':go cs
            | otherwise -> "&gt;" ++ go cs
        '<' | isEnabled Ext_all_symbols_escapable opts -> '\\':'<':go cs
            | otherwise -> "&lt;" ++ go cs
        '|' | isEnabled Ext_pipe_tables opts -> '\\':'|':go cs
        '^' | isEnabled Ext_superscript opts -> '\\':'^':go cs
-       '~' | isEnabled Ext_subscript opts -> '\\':'~':go cs
        '$' | isEnabled Ext_tex_math_dollars opts -> '\\':'$':go cs
        '\'' | isEnabled Ext_smart opts -> '\\':'\'':go cs
        '"' | isEnabled Ext_smart opts -> '\\':'"':go cs
@@ -266,6 +266,7 @@ getReference attr label target = do
 
 
 -- | Convert list of Pandoc inline elements to markdown.
+{-# SPECIALIZE inlineListToMarkdown :: WriterOptions -> [Inline] -> MD PandocIO (Doc Text) #-}
 inlineListToMarkdown :: PandocMonad m => WriterOptions -> [Inline] -> MD m (Doc Text)
 inlineListToMarkdown opts ils = do
     inlist <- asks envInList

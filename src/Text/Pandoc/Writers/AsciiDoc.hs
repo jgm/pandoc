@@ -25,6 +25,7 @@ module Text.Pandoc.Writers.AsciiDoc (
   writeAsciiDocLegacy,
   writeAsciiDoctor
   ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (foldM)
 import Control.Monad.State.Strict
     ( StateT, MonadState(get), gets, modify, evalStateT )
@@ -88,6 +89,7 @@ defaultWriterState = WriterState { defListMarker      = "::"
                                  }
 
 -- | Convert Pandoc to AsciiDoc.
+{-# SPECIALIZE writeAsciiDoc :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeAsciiDoc :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeAsciiDoc opts document =
   evalStateT (pandocToAsciiDoc opts document) defaultWriterState
@@ -98,6 +100,7 @@ writeAsciiDoctor :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeAsciiDoctor = writeAsciiDoc
 
 -- | Convert Pandoc to legacy AsciiDoc.
+{-# SPECIALIZE writeAsciiDocLegacy :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeAsciiDocLegacy :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeAsciiDocLegacy opts document =
   evalStateT (pandocToAsciiDoc opts document)

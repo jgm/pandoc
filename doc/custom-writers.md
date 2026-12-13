@@ -132,8 +132,7 @@ writer. The object can be used as a function and allows to skip details
 like metadata and template handling, requiring only the render functions
 for each AST element type.
 
-The value of `pandoc.scaffolding.Writer` is a function that should
-usually be assigned to the global `Writer`:
+Assign the callable table to the global `Writer`:
 
 ``` lua
 Writer = pandoc.scaffolding.Writer

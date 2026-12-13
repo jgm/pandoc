@@ -26,7 +26,8 @@ import qualified Data.ByteString.Lazy as B
 import qualified Data.ByteString.Lazy.Char8 as B8
 import Data.Char (isAlphaNum, isAscii, isDigit)
 import Data.List (isPrefixOf)
-import qualified Data.Map as M
+import qualified Data.HashMap.Strict.InsOrd as OM
+import qualified Text.Pandoc.MetaFields as MF
 import Data.Maybe (fromMaybe, isNothing, mapMaybe, isJust, catMaybes)
 import qualified Data.Set as Set
 import qualified Data.Text as T
@@ -301,42 +302,42 @@ getIdentifier :: Meta -> [Identifier]
 getIdentifier meta = getList "identifier" meta handleMetaValue
   where handleMetaValue (MetaMap m) =
            Identifier{ identifierText = maybe "" metaValueToString
-                                        $ M.lookup "text" m
+                                        $ MF.lookup "text" m
                      , identifierScheme = metaValueToString <$>
-                                          M.lookup "scheme" m }
+                                          MF.lookup "scheme" m }
         handleMetaValue mv = Identifier (metaValueToString mv) Nothing
 
 getTitle :: Meta -> [Title]
 getTitle meta = getList "title" meta handleMetaValue
   where handleMetaValue (MetaMap m) =
-           Title{ titleText = maybe "" metaValueToString $ M.lookup "text" m
-                , titleFileAs = metaValueToString <$> M.lookup "file-as" m
-                , titleType = metaValueToString <$> M.lookup "type" m }
+           Title{ titleText = maybe "" metaValueToString $ MF.lookup "text" m
+                , titleFileAs = metaValueToString <$> MF.lookup "file-as" m
+                , titleType = metaValueToString <$> MF.lookup "type" m }
         handleMetaValue mv = Title (metaValueToString mv) Nothing Nothing
 
 getCreator :: T.Text -> Meta -> [Creator]
 getCreator s meta = getList s meta handleMetaValue
   where handleMetaValue (MetaMap m) =
-           Creator{ creatorText = maybe "" metaValueToString $ M.lookup "text" m
-                  , creatorFileAs = metaValueToString <$> M.lookup "file-as" m
-                  , creatorRole = metaValueToString <$> M.lookup "role" m }
+           Creator{ creatorText = maybe "" metaValueToString $ MF.lookup "text" m
+                  , creatorFileAs = metaValueToString <$> MF.lookup "file-as" m
+                  , creatorRole = metaValueToString <$> MF.lookup "role" m }
         handleMetaValue mv = Creator (metaValueToString mv) Nothing Nothing
 
 getDate :: T.Text -> Meta -> [Date]
 getDate s meta = getList s meta handleMetaValue
   where handleMetaValue (MetaMap m) =
            Date{ dateText = fromMaybe "" $
-                   M.lookup "text" m >>= normalizeDate' . metaValueToString
-               , dateEvent = metaValueToString <$> M.lookup "event" m }
+                   MF.lookup "text" m >>= normalizeDate' . metaValueToString
+               , dateEvent = metaValueToString <$> MF.lookup "event" m }
         handleMetaValue mv = Date { dateText = fromMaybe "" $ normalizeDate' $ metaValueToString mv
                                   , dateEvent = Nothing }
 
 getSubject :: T.Text -> Meta -> [Subject]
 getSubject s meta = getList s meta handleMetaValue
   where handleMetaValue (MetaMap m) =
-           Subject{ subjectText = maybe "" metaValueToString $ M.lookup "text" m
-                  , subjectAuthority = metaValueToString <$> M.lookup "authority" m
-                  , subjectTerm = metaValueToString <$> M.lookup "term" m }
+           Subject{ subjectText = maybe "" metaValueToString $ MF.lookup "text" m
+                  , subjectAuthority = metaValueToString <$> MF.lookup "authority" m
+                  , subjectTerm = metaValueToString <$> MF.lookup "term" m }
         handleMetaValue mv = Subject (metaValueToString mv) Nothing Nothing
 
 metadataFromMeta :: WriterOptions -> Meta -> EPUBMetadata
@@ -405,11 +406,11 @@ metadataFromMeta opts meta = EPUBMetadata{
                               _          -> Nothing
         ibooksFields = case lookupMeta "ibooks" meta of
                             Just (MetaMap mp)
-                               -> M.toList $ M.map metaValueToString mp
+                               -> MF.toList $ fmap metaValueToString mp
                             _  -> []
         calibreFields = case lookupMeta "calibre" meta of
                             Just (MetaMap mp)
-                               -> M.toList $ M.map metaValueToString mp
+                               -> MF.toList $ fmap metaValueToString mp
                             _  -> []
         accessModes = case lookupMeta "accessModes" meta of
                          Just (MetaList xs) -> map metaValueToString xs
@@ -497,22 +498,21 @@ pandocToEPUB version opts doc = do
   -- writer variables
   let vars :: Context Text
       vars = Context $
-               M.delete "css" .
-               M.insert "epub3"
+               OM.delete "css" .
+               OM.insert "epub3"
                  (toVal' $ if epub3 then "true" else "false") .
-               M.insert "lang" (toVal' $ epubLanguage metadata)
+               OM.insert "lang" (toVal' $ epubLanguage metadata)
              $ unContext $ writerVariables opts
 
   -- If True create paths relative to parent folder
   let cssvars :: Bool -> Context Text
-      cssvars useprefix = Context $ M.insert "css"
-                           (ListVal $ map
+      cssvars useprefix = Context $ OM.singleton "css" (
+                           ListVal $ map
                              (\e -> toVal' $
                                 (if useprefix then "../" else "") <>
                                 T.pack
                                  (makeRelative epubSubdir (eRelativePath e)))
                              stylesheetEntries)
-                             mempty
 
   -- Add additional options for the writer
   let opts' :: WriterOptions
@@ -528,7 +528,7 @@ pandocToEPUB version opts doc = do
   -- title page
   tpContent <- lift $ writeHtml opts'{
                                   writerVariables =
-                                      Context (M.fromList [
+                                      Context (OM.fromList [
                                         ("titlepage", toVal' "true"),
                                         ("body-type",  toVal' "frontmatter"),
                                         ("pagetitle", toVal $
@@ -767,7 +767,7 @@ createCoverPage meta metadata opts' vars cssvars writeHtml plainTitle =
           -- write the HTML. Use the cssvars, vars and additional writer options.
           cpContent <- lift $ writeHtml
                 opts'{ writerVariables =
-                      Context (M.fromList [
+                      Context (OM.fromList [
                         ("coverpage", toVal' "true"),
                         ("pagetitle", toVal $
                           escapeStringForXML plainTitle),
@@ -802,7 +802,7 @@ createChapterEntries opts' vars cssvars writeHtml chapters = do
         mkEntry ("text/" ++ chunkPath chunk) =<<
         -- Combine all provided options
         writeHtml opts'{ writerVariables =
-                            Context (M.fromList
+                            Context (OM.fromList
                                      [("body-type", toVal' bodyType),
                                       ("pagetitle", toVal' $
                                            showChapter num)])
@@ -981,7 +981,7 @@ createNavEntry opts meta metadata
                     [ unode "ol" landmarkItems ]
                   | not (null landmarkItems)]
   navData <- lift $ writeHtml opts{ writerVariables =
-                     Context (M.fromList [("navpage", toVal' "true")
+                     Context (OM.fromList [("navpage", toVal' "true")
                                          ,("body-type",  toVal' "frontmatter")
                                          ])
                      <> cssvars False <> vars }
@@ -1563,9 +1563,9 @@ docTitle' meta = maybe [] go $ lookupMeta "title" meta
         go (MetaBlocks [Para xs]) = xs
         go (MetaBlocks [Plain xs]) = xs
         go (MetaMap m) =
-              case M.lookup "type" m of
+              case MF.lookup "type" m of
                    Just x | stringify x == "main" ->
-                              maybe [] go $ M.lookup "text" m
+                              maybe [] go $ MF.lookup "text" m
                    _ -> []
         go (MetaList xs) = concatMap go xs
         go _ = []

@@ -19,6 +19,7 @@ import Data.Text.Encoding (decodeUtf8)
 import qualified Data.Text as T
 import Data.Text (Text)
 import Text.DocLayout hiding (Text, Empty)
+import qualified Text.DocLayout as DL
 import Text.Blaze.Internal (ChoiceString(..), getText, MarkupM(..))
 
 layoutMarkup :: Markup -> Doc T.Text
@@ -27,48 +28,50 @@ layoutMarkup = go True mempty
     go :: Bool -> Doc T.Text -> MarkupM b -> Doc T.Text
     go wrap attrs (Parent _ open close content) =
       let open' = getText open
-       in literal open'
-            <> attrs
-            <> char '>'
-            <> (case open' of
+       in Concat (if isEmpty attrs
+              then literal (open' <> ">")
+              else literal open' <> attrs <> gt)
+            $ Concat (case open' of
                   "<code" -> go False mempty content
                   t | t == "<pre" ||
                       t == "<style" ||
                       t == "<script" ||
                       t == "<textarea" -> flush $ go False mempty content
                     | otherwise -> go wrap mempty content)
-            <> literal (getText close)
+            (literal (getText close))
     go wrap attrs (CustomParent tag content) =
-        char '<'
+        lt
             <> fromChoiceString wrap tag
             <> attrs
-            <> char '>'
+            <> gt
             <> go wrap mempty content
-            <> literal "</"
+            <> ltSlash
             <> fromChoiceString wrap tag
-            <> char '>'
+            <> gt
     go _wrap attrs (Leaf _ begin end _) =
         literal (getText begin)
             <> attrs
             <> literal (getText end)
     go wrap attrs (CustomLeaf tag close _) =
-        char '<'
+        lt
             <> fromChoiceString wrap tag
             <> attrs
-            <> (if close then literal " />" else char '>')
+            <> (if close then literal " />" else gt)
     go wrap attrs (AddAttribute rawkey _ value h) =
         go wrap
           (space' wrap
             <> literal (getText rawkey)
-            <> char '='
-            <> doubleQuotes (fromChoiceString False value)
+            <> equalsQuote
+            <> fromChoiceString False value
+            <> quote
             <> attrs) h
     go wrap attrs (AddCustomAttribute key value h) =
         go wrap
           (space' wrap
             <> fromChoiceString wrap key
-            <> char '='
-            <> doubleQuotes (fromChoiceString False value)
+            <> equalsQuote
+            <> fromChoiceString False value
+            <> quote
             <> attrs) h
     go wrap _ (Content content _) = fromChoiceString wrap content
     go wrap _ (Comment comment _) =
@@ -77,9 +80,16 @@ layoutMarkup = go True mempty
             <> fromChoiceString False comment
             <> space' wrap
             <> "-->"
-    go wrap attrs (Append h1 h2) = go wrap attrs h1 <> go wrap attrs h2
+    go wrap attrs (Append h1 h2) = Concat (go wrap attrs h1) (go wrap attrs h2)
     go _ _ (Empty _) = mempty
-    space' wrap = if wrap then space else char ' '
+    space' wrap = if wrap then space else literal " "
+
+lt, gt, ltSlash, equalsQuote, quote :: Doc Text
+lt = literal "<"
+gt = literal ">"
+ltSlash = literal "</"
+equalsQuote = literal "=\""
+quote = literal "\""
 
 
 fromChoiceString :: Bool                  -- ^ Allow wrapping
@@ -111,24 +121,35 @@ withWrap wrap
   | otherwise = literal
 
 toChunks :: Text -> [Doc Text]
-toChunks = map toDoc . T.groupBy sameStatus
-  where
-   toDoc t
-     | t == " " = space
-     | t == "\n" = cr
-     | otherwise         = literal t
-   sameStatus c d =
-     (c == ' ' && d == ' ') ||
-     (c == '\n' && d == '\n') ||
-     (c /= ' ' && d /= ' ' && c /= '\n' && d /= '\n')
+toChunks t = case T.uncons t of
+  Nothing -> []
+  Just (' ', _) ->
+    let (sp, rest) = T.span (== ' ') t
+     in (if T.length sp == 1 then space else literal sp) : toChunks rest
+  Just ('\n', _) ->
+    let (nl, rest) = T.span (== '\n') t
+     in (if T.length nl == 1 then cr else literal nl) : toChunks rest
+  Just _ ->
+    let (w, rest) = T.break (\c -> c == ' ' || c == '\n') t
+        wd = if T.all (\c -> c >= ' ' && c <= '~') w
+                then T.length w
+                else realLength w
+     in DL.Text wd w : toChunks rest
 
 
 -- | Escape predefined XML entities in a text value
 --
 escapeMarkupEntities :: Text     -- ^ Text to escape
                      -> Text -- ^ Resulting Doc
-escapeMarkupEntities = T.concatMap escape
+escapeMarkupEntities t
+  | T.any needsEscape t = T.concat (go t)
+  | otherwise = t
   where
+    needsEscape c = c == '<' || c == '>' || c == '&' || c == '"' || c == '\''
+    go s = case T.break needsEscape s of
+             (a, b) -> case T.uncons b of
+                         Nothing -> [a]
+                         Just (c, rest) -> a : escape c : go rest
     escape :: Char -> Text
     escape '<'  = "&lt;"
     escape '>'  = "&gt;"

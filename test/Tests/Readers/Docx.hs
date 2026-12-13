@@ -224,6 +224,10 @@ tests = [ testGroup "document"
             "docx/custom_xml.docx"
             "docx/custom_xml.native"
           , testCompare
+            "dir, bdo, and ruby elements"
+            "docx/dir_bdo_ruby.docx"
+            "docx/dir_bdo_ruby.native"
+          , testCompare
             "remove anchor spans with nothing pointing to them"
             "docx/unused_anchors.docx"
             "docx/unused_anchors.native"
@@ -393,6 +397,10 @@ tests = [ testGroup "document"
             "tables with captions which don't contain a Table field"
             "docx/table_captions_no_field.docx"
             "docx/table_captions_no_field.native"
+          , testCompare
+            "tables with fewer columns in first row"
+            "docx/table_fewer_columns_first_row.docx"
+            "docx/table_fewer_columns_first_row.native"
           , testCompare
             "code block"
             "docx/codeblock.docx"

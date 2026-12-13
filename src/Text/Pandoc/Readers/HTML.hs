@@ -17,6 +17,7 @@ Conversion of HTML to 'Pandoc' document.
 module Text.Pandoc.Readers.HTML ( readHtml
                                 , htmlTag
                                 , htmlInBalanced
+                                , htmlElementInBalanced
                                 , isInlineTag
                                 , isBlockTag
                                 , isTextTag
@@ -40,6 +41,7 @@ import Data.Monoid (First (..))
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as T
+import qualified Data.Text.Lazy as TL
 import Network.URI (nonStrictRelativeTo, parseURIReference)
 import Text.HTML.TagSoup
 import Text.HTML.TagSoup.Match
@@ -89,7 +91,7 @@ readHtmlWithDepth :: (PandocMonad m, ToSources a)
                   -> a
                   -> m Pandoc
 readHtmlWithDepth depth opts inp = do
-  let tags = stripPrefixes $ canonicalizeTags $
+  let tags = forceTags $ stripPrefixes $ canonicalizeTags $
              parseTagsOptions parseOptions{ optTagPosition = True }
              (sourcesToText $ toSources inp)
       parseDoc = do
@@ -123,6 +125,20 @@ extractMain bs =
    getMain b@(Div (_,_,kvs) _)
      | Just "main" <- lookup "role" kvs = [b]
    getMain _ = []
+
+-- | Evaluate each tag's fields as the parser reaches it. tagsoup builds
+-- them lazily from its own intermediate data, which would otherwise stay
+-- alive until the whole document has been converted.
+forceTags :: [Tag Text] -> [Tag Text]
+forceTags = foldr (\t ts -> forceTag t `seq` (t : ts)) []
+ where
+  forceTag t = case t of
+    TagOpen n as   -> n `seq` foldr (\(k, v) r -> k `seq` v `seq` r) () as
+    TagClose n     -> n `seq` ()
+    TagText x      -> x `seq` ()
+    TagComment x   -> x `seq` ()
+    TagWarning x   -> x `seq` ()
+    TagPosition r c -> r `seq` c `seq` ()
 
 -- Strip namespace prefixes on tags (not attributes)
 stripPrefixes :: [Tag Text] -> [Tag Text]
@@ -1173,22 +1189,55 @@ isCommentTag = tagComment (const True)
 
 --- parsers for use in markdown, textile readers
 
+-- | The remaining input as lazy Text, without copying it into one
+-- strict Text (which costs as much as the rest of the input when it
+-- spans several chunks, e.g. several input files).
+sourcesToLazyText :: Sources -> TL.Text
+sourcesToLazyText = TL.fromChunks . map snd . unSources
+
+-- | Tags (with positions) of the remaining input, with or without
+-- warnings.
+sourcesToTags :: Bool -> Sources -> [Tag Text]
+sourcesToTags warn (Sources [(_, t)]) =
+  canonicalizeTags $ parseTagsOptions
+    parseOptions{ optTagWarning = warn, optTagPosition = True } t
+sourcesToTags warn sources =
+  map (fmap TL.toStrict) $ canonicalizeTags $ parseTagsOptions
+    parseOptions{ optTagWarning = warn, optTagPosition = True }
+    (sourcesToLazyText sources)
+
 -- | Matches a stretch of HTML in balanced tags.
 htmlInBalanced :: Monad m
                => (Tag Text -> Bool)
                -> ParsecT Sources st m Text
-htmlInBalanced f = try $ do
+htmlInBalanced = htmlInBalancedWith htmlInBalanced'
+
+-- | Matches an HTML element ending with an explicit closing tag.
+-- Unlike 'htmlInBalanced', this uses HTML's rules for implicitly
+-- closed elements (e.g. a @p@ is closed by another @p@ or a @div@)
+-- to determine the element's extent.  It fails if the element is
+-- implicitly closed or is not closed at all.
+htmlElementInBalanced :: Monad m
+                      => (Tag Text -> Bool)
+                      -> ParsecT Sources st m Text
+htmlElementInBalanced = htmlInBalancedWith htmlElementTags
+
+htmlInBalancedWith :: Monad m
+                   => (Text -> [Tag Text] -> [Tag Text])
+                   -> (Tag Text -> Bool)
+                   -> ParsecT Sources st m Text
+htmlInBalancedWith matchTags f = try $ do
   lookAhead (char '<')
   sources <- getInput
-  let ts = canonicalizeTags
-        $ parseTagsOptions parseOptions{ optTagWarning = True,
-                                         optTagPosition = True }
-        $ sourcesToText sources
+  let ts = sourcesToTags True sources
   case ts of
     (TagPosition sr sc : t@(TagOpen tn _) : rest) -> do
        guard $ f t
+       -- void elements have no closing tag; without this check we'd
+       -- scan to the end of the input looking for one (quadratic).
+       guard $ not $ tn `Set.member` voidTags
        guard $ not $ hasTagWarning (t : take 1 rest)
-       case htmlInBalanced' tn (t:rest) of
+       case matchTags tn (t:rest) of
             []  -> mzero
             xs  -> case reverse xs of
                         (TagClose _ : TagPosition er ec : _) -> do
@@ -1218,6 +1267,36 @@ htmlInBalanced' tagname ts = fromMaybe [] $ go 0 ts
         go n (t:ts') = (t :) <$> go n ts'
         go _ [] = mzero
 
+-- | Given a list of tags starting with an open tag @tagname@,
+-- returns the tags up to and including the explicit closing tag
+-- for this element, or [] if there isn't one.  A stack of open
+-- elements is maintained, so that elements implicitly closed by
+-- a start tag (according to 'closes') are popped, and an end tag
+-- closes any open elements above the matching one.  If the
+-- element itself is implicitly closed, we stop scanning and
+-- return [].
+htmlElementTags :: Text
+                -> [Tag Text]
+                -> [Tag Text]
+htmlElementTags tagname ts =
+  case ts of
+    (t@TagOpen{} : rest) -> maybe [] (t :) $ go [tagname] rest
+    _ -> []
+  where go :: [Text] -> [Tag Text] -> Maybe [Tag Text]
+        go stack (t@(TagOpen tn' _):rest) =
+          case dropWhile (tn' `closes`) stack of
+            [] -> Nothing -- element implicitly closed
+            stack'
+              | tn' `Set.member` voidTags -> (t :) <$> go stack' rest
+              | otherwise -> (t :) <$> go (tn' : stack') rest
+        go stack (t@(TagClose tn'):rest) =
+          case break (== tn') stack of
+            (_, [_]) -> Just [t] -- closes the element
+            (_, _:stack') -> (t :) <$> go stack' rest
+            (_, []) -> (t :) <$> go stack rest -- unmatched; ignore
+        go stack (t:rest) = (t :) <$> go stack rest
+        go _ [] = Nothing
+
 hasTagWarning :: [Tag Text] -> Bool
 hasTagWarning (TagWarning _:_) = True
 hasTagWarning _                = False
@@ -1230,16 +1309,13 @@ htmlTag f = try $ do
   lookAhead (char '<')
   startpos <- getPosition
   sources <- getInput
-  let inp = sourcesToText sources
-  let ts = canonicalizeTags $ parseTagsOptions
-                               parseOptions{ optTagWarning = False
-                                           , optTagPosition = True }
-                               inp
+  let inp = sourcesToLazyText sources
+  let ts = sourcesToTags False sources
   -- if the tag is the last token, there is no TagPosition after it;
   -- in that case its end is the end of the input (positions are 1-based).
   -- (Note: only computed when needed, to avoid a scan of the input.)
-  let endOfInput = (T.count "\n" inp + 1,
-                    T.length (T.takeWhileEnd (/= '\n') inp) + 1)
+  let endOfInput = (fromIntegral (TL.count "\n" inp) + 1,
+                    fromIntegral (TL.length (TL.takeWhileEnd (/= '\n') inp)) + 1)
   (next, ln, col) <- case ts of
                       (TagPosition{} : next : rest)
                         | f next ->
@@ -1284,7 +1360,7 @@ htmlTag f = try $ do
        return (next, T.pack $ "<" ++ rendered ++ ">")
   case next of
        TagComment s
-         | "<!--" `T.isPrefixOf` inp -> do
+         | "<!--" `TL.isPrefixOf` inp -> do
           string "<!--"
           count (T.length s) anyChar
           string "-->"

@@ -1,0 +1,21 @@
+[ Para
+    [ Str "Start"
+    , Space
+    , Span
+        ( "" , [] , [ ( "dir" , "rtl" ) ] )
+        [ Str "in" , Space , Str "dir" ]
+    , Space
+    , Span
+        ( "" , [] , [ ( "dir" , "ltr" ) ] )
+        [ Str "in" , Space , Str "bdo" ]
+    , Space
+    , Str "end."
+    ]
+, Para
+    [ Str "Read"
+    , Space
+    , Str "Base(ji)"
+    , Space
+    , Str "aloud."
+    ]
+]

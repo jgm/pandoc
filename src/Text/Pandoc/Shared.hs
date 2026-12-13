@@ -97,7 +97,7 @@ import Data.Char (isAlpha, isLower, isSpace, isUpper, toLower, isAlphaNum,
                   SpacingCombiningMark, EnclosingMark, ConnectorPunctuation))
 import Data.List (find, groupBy, intercalate, intersperse, union)
 import qualified Data.List as L
-import qualified Data.Map as M
+import qualified Text.Pandoc.MetaFields as MF
 import Data.Maybe (mapMaybe)
 import Data.Monoid (Any (..), All (..) )
 import Data.Semigroup (Min (..))
@@ -501,7 +501,11 @@ compactifyTable x = if isSimpleTable x
   isSimpleCell [Para _] = All True
   isSimpleCell [Plain _] = All True
   isSimpleCell _ = All False
-  isSimpleTable = getAll . query isSimpleCell
+  -- check only lists inside tables, not a list containing a table:
+  isSimpleTable = getAll . query isSimpleTableBlock
+  isSimpleTableBlock :: Block -> All
+  isSimpleTableBlock b@Table{} = query isSimpleCell b
+  isSimpleTableBlock _ = All True
   -- walk descends into the notes, so we need to fix them back up:
   fixNotes (Note [Plain ils]) = Note [Para ils]
   fixNotes i = i
@@ -780,9 +784,10 @@ addMetaField :: ToMetaValue a
              -> Meta
              -> Meta
 addMetaField key val (Meta meta) =
-  Meta $ M.insertWith combine key (toMetaValue val) meta
-  where combine newval (MetaList xs) = MetaList (xs ++ tolist newval)
-        combine newval x             = MetaList [x, newval]
+  Meta $ MF.alter (Just . maybe newval (combine newval)) key meta
+  where newval = toMetaValue val
+        combine newval' (MetaList xs) = MetaList (xs ++ tolist newval')
+        combine newval' x            = MetaList [x, newval']
         tolist (MetaList ys) = ys
         tolist y             = [y]
 

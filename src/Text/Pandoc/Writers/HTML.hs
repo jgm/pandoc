@@ -73,6 +73,7 @@ import System.FilePath (takeBaseName)
 import Text.Blaze.Html.Renderer.Text (renderHtml)
 import qualified Text.Blaze.XHtml1.Transitional as H
 import qualified Text.Blaze.XHtml1.Transitional.Attributes as A
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Text.Pandoc.Class.PandocMonad (PandocMonad, report)
 import Text.Pandoc.Translations (Term(Abstract), translateTerm)
 import Text.Pandoc.Class.PandocPure (runPure)
@@ -164,6 +165,7 @@ isEmptyMarkup _            = False
 
 -- | Convert Pandoc document to Html 5 string.
 writeHtml5String :: PandocMonad m => WriterOptions -> Pandoc -> m Text
+{-# SPECIALIZE writeHtml5String :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeHtml5String = writeHtmlString'
                       defaultWriterState{ stHtml5 = True }
 
@@ -173,6 +175,7 @@ writeHtml5 = writeHtml' defaultWriterState{ stHtml5 = True }
 
 -- | Convert Pandoc document to Html 4 string.
 writeHtml4String :: PandocMonad m => WriterOptions -> Pandoc -> m Text
+{-# SPECIALIZE writeHtml4String :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeHtml4String opts = writeHtmlString'
                          defaultWriterState{ stHtml5 = False } opts .
                         ensureValidXmlIdentifiers
@@ -196,29 +199,34 @@ writeHtmlStringForEPUB version o = writeHtmlString'
 -- | Convert Pandoc document to Reveal JS HTML slide show.
 writeRevealJs :: PandocMonad m
               => WriterOptions -> Pandoc -> m Text
+{-# SPECIALIZE writeRevealJs :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeRevealJs = writeHtmlSlideShow' RevealJsSlides
 
 -- | Convert Pandoc document to S5 HTML slide show.
 writeS5 :: PandocMonad m
         => WriterOptions -> Pandoc -> m Text
+{-# SPECIALIZE writeS5 :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeS5 opts = writeHtmlSlideShow' S5Slides opts .
                ensureValidXmlIdentifiers
 
 -- | Convert Pandoc document to Slidy HTML slide show.
 writeSlidy :: PandocMonad m
            => WriterOptions -> Pandoc -> m Text
+{-# SPECIALIZE writeSlidy :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeSlidy opts = writeHtmlSlideShow' SlidySlides opts .
                   ensureValidXmlIdentifiers
 
 -- | Convert Pandoc document to Slideous HTML slide show.
 writeSlideous :: PandocMonad m
               => WriterOptions -> Pandoc -> m Text
+{-# SPECIALIZE writeSlideous :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeSlideous opts = writeHtmlSlideShow' SlideousSlides opts .
                      ensureValidXmlIdentifiers
 
 -- | Convert Pandoc document to DZSlides HTML slide show.
 writeDZSlides :: PandocMonad m
               => WriterOptions -> Pandoc -> m Text
+{-# SPECIALIZE writeDZSlides :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeDZSlides opts = writeHtmlSlideShow' DZSlides opts
 
 writeHtmlSlideShow' :: PandocMonad m

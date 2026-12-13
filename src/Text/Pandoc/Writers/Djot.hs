@@ -14,6 +14,7 @@ Conversion of 'Pandoc' format into Djot markup (<https://djot.net>).
 module Text.Pandoc.Writers.Djot (
     writeDjot
   ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Text.Pandoc.Definition
 import Text.Pandoc.Logging
 import Text.Pandoc.Class ( PandocMonad , report )
@@ -41,6 +42,7 @@ import Djot (renderDjot, RenderOptions(..), toIdentifier)
 import Text.Pandoc.UTF8 (fromText)
 
 -- | Convert Pandoc to Djot.
+{-# SPECIALIZE writeDjot :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeDjot :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeDjot opts (Pandoc meta blocks) = do
   let ropts = RenderOptions{ preserveSoftBreaks =

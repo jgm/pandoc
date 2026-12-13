@@ -1,0 +1,12 @@
+[ Para
+    [ Str "Code"
+    , Space
+    , Code ( "" , [] , [] ) "A  B"
+    , Space
+    , Str "and"
+    , Space
+    , Code ( "" , [] , [] ) "x   y    z"
+    , Str "."
+    ]
+, CodeBlock ( "" , [] , [] ) "A  B\n    C"
+]

@@ -21,13 +21,14 @@ module Text.Pandoc.Writers.Markdown (
   writeCommonMark,
   writeMarkua,
   writePlain) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (foldM, zipWithM, MonadPlus(..), when, liftM)
 import Control.Monad.Reader ( asks, MonadReader(local) )
 import Control.Monad.State.Strict ( gets, modify )
 import Data.Default
-import Data.List (intersperse, sortOn, union, find)
+import Data.List (intersperse, union, find)
 import Data.List.NonEmpty (nonEmpty, NonEmpty(..))
-import qualified Data.Map as M
+import qualified Data.HashMap.Strict.InsOrd as OM
 import Data.Maybe (fromMaybe, mapMaybe, isNothing, isJust)
 import qualified Data.Set as Set
 import Data.Text (Text)
@@ -59,6 +60,7 @@ import Text.Pandoc.Writers.Markdown.Types (MarkdownVariant(..),
 import Skylighting (lookupSyntax)
 
 -- | Convert Pandoc to Markdown.
+{-# SPECIALIZE writeMarkdown :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeMarkdown :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeMarkdown opts document =
   evalMD (pandocToMarkdown opts{
@@ -69,11 +71,13 @@ writeMarkdown opts document =
 
 -- | Convert Pandoc to plain text (like markdown, but without links,
 -- pictures, or inline formatting).
+{-# SPECIALIZE writePlain :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writePlain :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writePlain opts document =
   evalMD (pandocToMarkdown opts document) def{ envVariant = PlainText } def
 
 -- | Convert Pandoc to Commonmark.
+{-# SPECIALIZE writeCommonMark :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeCommonMark :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeCommonMark opts document =
   evalMD (pandocToMarkdown opts' document) def{ envVariant = Commonmark } def
@@ -92,6 +96,7 @@ writeCommonMark opts document =
                      else writerWrapText opts }
 
 -- | Convert Pandoc to Markua.
+{-# SPECIALIZE writeMarkua :: WriterOptions -> Pandoc -> PandocIO Text #-}
 writeMarkua :: PandocMonad m => WriterOptions -> Pandoc -> m Text
 writeMarkua opts document =
   evalMD (pandocToMarkdown opts' document) def{ envVariant = Markua } def
@@ -123,7 +128,7 @@ pandocTitleBlock tit auths dat =
 
 mmdTitleBlock :: Context Text -> Doc Text
 mmdTitleBlock (Context hashmap) =
-  vcat $ map go $ sortOn (T.toCaseFold . fst) $ M.toList hashmap
+  vcat $ map go $ OM.toList hashmap
   where go (k,v) =
           case (text (T.unpack k), v) of
                (k', ListVal xs)
@@ -152,7 +157,7 @@ yamlMetadataBlock v = "---" $$ contextToYaml v $$ "---"
 
 contextToYaml :: Context Text -> Doc Text
 contextToYaml (Context o) =
-  vcat $ map keyvalToYaml $ sortOn (T.toCaseFold . fst) $ M.toList o
+  vcat $ map keyvalToYaml $ OM.toList o
  where
   keyvalToYaml (k,v) =
           case (text (T.unpack k), v) of
@@ -160,7 +165,7 @@ contextToYaml (Context o) =
                  | null vs        -> empty
                  | otherwise      -> (k' <> ":") $$ valToYaml v
                (k', MapVal (Context m))
-                 | M.null m       -> k' <> ": {}"
+                 | OM.null m      -> k' <> ": {}"
                  | otherwise      -> (k' <> ":") $$ nest 2 (valToYaml v)
                (_, SimpleVal x)
                      | isEmpty x  -> empty
@@ -548,9 +553,9 @@ blockToMarkdown' opts (Header level attr inlines) = do
                        isEnabled Ext_attributes opts ->
                                     space <> attrsToMarkdown opts attr
                      | otherwise -> empty
-  let setext = level <= 2 && writerSetextHeaders opts ||
+  let setext = level <= 2 && (writerSetextHeaders opts ||
                               (variant == Commonmark &&
-                               hasLineBreaks inlines) -- #11341
+                               hasLineBreaks inlines)) -- #11341
   contents <- inlineListToMarkdown opts $
                  (if variant == Commonmark && setext
                      then id

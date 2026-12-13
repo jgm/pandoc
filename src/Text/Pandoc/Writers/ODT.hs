@@ -12,6 +12,7 @@
 Conversion of 'Pandoc' documents to ODT.
 -}
 module Text.Pandoc.Writers.ODT ( writeODT, writeFODT ) where
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Codec.Archive.Zip
 import Control.Monad.Except (catchError, throwError)
 import Control.Monad.State.Strict (StateT, evalStateT, gets, modify, lift)
@@ -22,6 +23,7 @@ import Data.Maybe (catMaybes, fromMaybe, listToMaybe, mapMaybe, maybeToList)
 import Data.Generics (everywhere', mkT)
 import Data.List (isPrefixOf, partition)
 import qualified Data.Map as Map
+import qualified Text.Pandoc.MetaFields as MF
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
 import Data.Time
@@ -67,6 +69,7 @@ data ODTState = ODTState { stEntries :: [Entry]
 type O m = StateT ODTState m
 
 -- | Produce an ODT file from a Pandoc document.
+{-# SPECIALIZE writeODT :: WriterOptions -> Pandoc -> PandocIO B.ByteString #-}
 writeODT :: PandocMonad m
          => WriterOptions  -- ^ Writer options
          -> Pandoc         -- ^ Document to convert
@@ -360,7 +363,7 @@ pandocToODT opts doc@(Pandoc meta _) = do
               )
   let archive' = addEntryToArchive manifestEntry archive
   -- create meta.xml
-  let userDefinedMetaFields = [k | k <- Map.keys (unMeta meta)
+  let userDefinedMetaFields = [k | k <- map fst (MF.toList (unMeta meta))
                               , k `notElem` ["title", "lang", "author"
                                            , "description", "subject", "keywords"]]
   let escapedText = text . T.unpack . escapeStringForXML

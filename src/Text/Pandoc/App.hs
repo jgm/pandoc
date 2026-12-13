@@ -127,7 +127,10 @@ convertWithOpts scriptingEngine opts = do
           | null (takeExtension outputFile)
           , outputFile /= "-" -> do
              -- create directory and unzip
-             createDirectory outputFile -- will fail if directory exists
+             exists <- doesDirectoryExist outputFile
+             when exists $ E.throwIO $ PandocAppError $
+               "Output directory '" <> T.pack outputFile <> "' already exists."
+             createDirectory outputFile
              let zipopts = [OptRecursive, OptDestination outputFile] ++
                            [OptVerbose | optVerbosity opts == INFO]
              case toArchiveOrFail bs of

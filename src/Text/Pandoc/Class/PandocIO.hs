@@ -20,9 +20,10 @@ module Text.Pandoc.Class.PandocIO
   , extractMedia
  ) where
 
-import Control.Monad.Except (ExceptT, MonadError, runExceptT)
+import Control.Monad.Except (ExceptT(..), MonadError, runExceptT)
 import Control.Monad.IO.Class (MonadIO)
-import Control.Monad.State (StateT, evalStateT, lift, get, put)
+import Control.Monad.State (StateT(..), evalStateT, lift, get, put)
+import GHC.Exts (oneShot)
 import Data.Default (Default (def))
 import Text.Pandoc.Class.CommonState (CommonState (..))
 import Text.Pandoc.Class.PandocMonad
@@ -43,14 +44,34 @@ runIOorExplode ma = runIO ma >>= handleError
 newtype PandocIO a = PandocIO {
   unPandocIO :: ExceptT PandocError (StateT CommonState IO) a
   } deriving ( MonadIO
-             , Functor
-             , Applicative
-             , Monad
              , MonadCatch
              , MonadMask
              , MonadThrow
              , MonadError PandocError
              )
+
+-- Written out instead of derived so the lambdas can be marked 'oneShot'.
+instance Functor PandocIO where
+  fmap f (PandocIO m) = PandocIO $ ExceptT $ StateT $ oneShot $ \s -> do
+    ~(r, s') <- runStateT (runExceptT m) s
+    return (fmap f r, s')
+
+instance Applicative PandocIO where
+  pure x = PandocIO $ ExceptT $ StateT $ oneShot $ \s -> return (Right x, s)
+  PandocIO mf <*> PandocIO mx = PandocIO $ ExceptT $ StateT $ oneShot $ \s -> do
+    ~(rf, s1) <- runStateT (runExceptT mf) s
+    case rf of
+      Left e -> return (Left e, s1)
+      Right f -> do
+        ~(rx, s2) <- runStateT (runExceptT mx) s1
+        return (fmap f rx, s2)
+
+instance Monad PandocIO where
+  PandocIO m >>= k = PandocIO $ ExceptT $ StateT $ oneShot $ \s -> do
+    ~(r, s1) <- runStateT (runExceptT m) s
+    case r of
+      Left e -> return (Left e, s1)
+      Right x -> runStateT (runExceptT (unPandocIO (k x))) s1
 
 instance PandocMonad PandocIO where
   lookupEnv = IO.lookupEnv
