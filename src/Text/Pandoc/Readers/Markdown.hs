@@ -1876,13 +1876,6 @@ whitespace = (do
                 then option B.space (endline >> return B.linebreak)
                 else return B.space) <?> "whitespace"
 
-peekChar :: Monad m => ParsecT Sources u m (Maybe Char)
-peekChar = do
-  Sources inp <- getInput
-  return $! go inp
- where go ((_, t) : rest) = maybe (go rest) (Just . fst) (T.uncons t)
-       go [] = Nothing
-
 nonEndline :: PandocMonad m => ParsecT Sources st m Char
 nonEndline = satisfy (/='\n')
 

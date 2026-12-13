@@ -14,6 +14,7 @@ Parser combinators for pandoc format readers.
 module Text.Pandoc.Parsing.General
   ( (<+?>)
   , anyLine
+  , peekChar
   , anyLineNewline
   , blankline
   , blanklines
@@ -167,6 +168,13 @@ textStr :: (Stream s m Char, UpdateSourcePos s Char)
         => Text -> ParsecT s u m Text
 textStr t = string (T.unpack t) $> t
 
+-- | Efficiently inspect next character in the input stream.
+peekChar :: Monad m => ParsecT Sources u m (Maybe Char)
+peekChar = do
+  Sources inp <- getInput
+  return $! go inp
+ where go ((_, t) : rest) = maybe (go rest) (Just . fst) (T.uncons t)
+       go [] = Nothing
 
 -- | Parse any line of text, returning the contents without the
 -- final newline.
