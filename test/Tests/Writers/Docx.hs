@@ -52,6 +52,43 @@ docxTest testName opts nativeFP goldenFP =
        assertFailure $
        goldenFP ++ " is not in `test/docx/golden`"
 
+commentRangeTests :: TestTree
+commentRangeTests = testGroup "comment ranges (#12223)"
+  [ check "missing end" [Para [start, Str "text"]] [warning]
+  , check "wrong ID" [Para [start, end "2"]] [warning]
+  , check "end before start" [Para [end "1", start]] [warning]
+  , check "two starts and one end" [Para [start, start, end "1"]] [warning]
+  , check "warn once per ID" [Para [start, start]] [warning]
+  , check "point comment" [Para [start, end "1"]] []
+  , check "overlapping ranges across paragraphs"
+      [Para [start, open "2"], Para [end "1", end "2"]] []
+  , check "end precedes nested content"
+      [Para [Span ("", ["comment-end"], [("comment-id","1")]) [start]]]
+      [warning]
+  , check "a footnote cannot close a body comment"
+      [Para [start, Note [Para [end "1"]]]] [warning]
+  , check "unclosed comment in a footnote"
+      [Para [Note [Para [start]]]] [warning]
+  , checkMeta "check a footnote in the title once" "title" [warning]
+  , checkMeta "ignore a footnote in unused metadata" "unused" []
+  ]
+ where
+  start = open "1"
+  open i = Span ("", ["comment-start"], [("comment-id",i)]) [Str "Why?"]
+  end i = Span ("", ["comment-end"], [("comment-id",i)]) []
+  warning = UnusualConversion
+    "DOCX comment-start with ID \"1\" has no matching comment-end"
+  check name blocks = checkDoc name (Pandoc mempty blocks)
+  checkMeta name key = checkDoc name (Pandoc meta [])
+   where
+    meta = Meta $ MF.fromList [(key, MetaInlines [Str "X", note])]
+    note = Note [Para [start]]
+  checkDoc name doc expected = testCase name $ do
+    (_, logs) <- runIOorExplode $ runSilently $ do
+      tpl <- compileDefaultTemplate "docx"
+      writeDocx def{ writerTemplate = Just tpl } doc
+    filter ((== WARNING) . messageVerbosity) logs @?= expected
+
 tests :: [TestTree]
 tests = [ testGroup "inlines"
           [ docxTest
@@ -245,6 +282,7 @@ tests = [ testGroup "inlines"
             def
             "docx/comments.native"
             "docx/golden/comments.docx"
+          , commentRangeTests
           , docxTest
             "scrubbed metadata"
             def

@@ -6085,6 +6085,19 @@ followed immediately by attributes:
 
     [This is *some text*]{.class key="val"}
 
+For docx output, put the comment text in a `comment-start` span.
+You can set `author`, `initials`, and `date` on this span.  The passage
+being commented on follows it and can extend over several paragraphs.
+End the passage with an empty `comment-end` span with the same
+`comment-id`.  To attach a comment at a point, put the two spans
+next to each other.
+
+    Friday[Which week?]{.comment-start author="A"
+    comment-id="1"}[]{.comment-end comment-id="1"}
+
+Pandoc warns if a start has no matching end, since Word may omit
+the comment.
+
 ## Footnotes
 
 ### Extension: `footnotes` ###

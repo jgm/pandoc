@@ -21,7 +21,7 @@ Conversion of 'Pandoc' documents to docx.
 module Text.Pandoc.Writers.Docx.OpenXML ( writeOpenXML, maxListLevel ) where
 
 import Text.Pandoc.Class.PandocIO (PandocIO)
-import Control.Monad (when, unless)
+import Control.Monad (forM_, when, unless)
 import Control.Applicative ((<|>))
 import Control.Monad.Except (catchError)
 import Crypto.Hash (hashWith, SHA1(SHA1))
@@ -31,8 +31,9 @@ import Text.Pandoc.Char (isCJK)
 import Data.Ord (comparing)
 import Data.String (fromString)
 import qualified Data.Map as M
+import Data.Map.Strict (insertWith, unionWith, update)
 import Data.Maybe (fromMaybe, maybeToList, isJust, listToMaybe)
-import Control.Monad.State ( gets, modify, MonadTrans(lift) )
+import Control.Monad.State ( gets, modify, modify', MonadTrans(lift) )
 import Control.Monad.Reader ( asks, MonadReader(local) )
 import qualified Data.Set as Set
 import qualified Data.Text as T
@@ -316,7 +317,13 @@ writeOpenXML opts (Pandoc meta blocks) = do
   doc' <- setFirstPara >> blocksToOpenXML opts blocks
   let body = vcat $ map (literal . showContent) doc'
   notes' <- gets (reverse . stFootnotes)
-  comments <- gets (reverse . stComments)
+  -- A range may span paragraphs or overlap another range. Check once,
+  -- before rendering the annotations and revisiting the metadata.
+  cs <- gets stComments
+  forM_ (M.keys (unclosedComments cs)) $ \ident ->
+    report $ UnusualConversion $
+      "DOCX comment-start with ID " <> tshow ident <>
+      " has no matching comment-end"
   let toComment (kvs, ils) = do
         annotation <- inlinesToOpenXML opts ils
         return $
@@ -333,7 +340,7 @@ writeOpenXML opts (Pandoc meta blocks) = do
                 ]
               ] ++ annotation
             ]
-  comments' <- mapM toComment comments
+  comments' <- mapM toComment (reverse $ commentList cs)
   toc <- if includeTOC
             then makeTOC opts
             else return []
@@ -375,6 +382,12 @@ writeOpenXML opts (Pandoc meta blocks) = do
   tpl <- maybe (lift $ compileDefaultTemplate "openxml") pure $ writerTemplate opts
   let rendered = render Nothing $ renderTemplate tpl context
   return (rendered, notes', comments')
+
+modifyComments :: PandocMonad m => (CommentState -> CommentState) -> WS m ()
+modifyComments f = modify' $ \st -> st{ stComments = f (stComments st) }
+
+unclosedComments :: CommentState -> M.Map Text Int
+unclosedComments cs = unionWith (+) (openCommentIds cs) (unclosedInNotes cs)
 
 -- | Convert a list of Pandoc blocks to OpenXML.
 blocksToOpenXML :: (PandocMonad m) => WriterOptions -> [Block] -> WS m [Content]
@@ -956,11 +969,18 @@ inlineToOpenXML' opts (Span ("",["csl-indent"],[]) ils) =
 inlineToOpenXML' _ (Span (ident,["comment-start"],kvs) ils) = do
   let ident' = fromMaybe ident (lookup "comment-id" kvs <|> lookup "id" kvs)
       kvs' = filter ((\x -> x /= "comment-id" && x /= "id") . fst) kvs
-  modify $ \st -> st{ stComments = (("id",ident'):kvs', ils) : stComments st }
+  modifyComments $ \cs -> cs
+    { commentList = (("id",ident'):kvs', ils) : commentList cs
+    , openCommentIds = insertWith (+) ident' 1 (openCommentIds cs) }
   return [ Elem $ mknode "w:commentRangeStart" [("w:id", ident')] () ]
 inlineToOpenXML' opts (Span (ident,["comment-end"],kvs) content) = do
   -- now we use comment-id, but support id for legacy compat:
   let ident' = fromMaybe ident (lookup "comment-id" kvs <|> lookup "id" kvs)
+      close 1 = Nothing
+      close n = Just (n - 1)
+  -- The end marker precedes its nested content in the output.
+  modifyComments $ \cs -> cs
+    { openCommentIds = update close ident' (openCommentIds cs) }
   -- process nested content: see #8189
   nestedContent <- inlinesToOpenXML opts content
   let thisCommentEnd =
@@ -1094,6 +1114,9 @@ inlineToOpenXML' opts (Code attrs str) = do
         _ -> unhighlighted
 inlineToOpenXML' opts (Note bs) = do
   notes <- gets stFootnotes
+  -- A marker in a footnote cannot close a range in the main document.
+  outer <- gets (openCommentIds . stComments)
+  modifyComments $ \cs -> cs{ openCommentIds = M.empty }
   notenum <- getUniqueId
   footnoteStyle <- rStyleM "Footnote Reference"
   let notemarker = mknode "w:r" []
@@ -1110,6 +1133,8 @@ inlineToOpenXML' opts (Note bs) = do
                                 , envInNote = True })
               (withParaPropM (pStyleM "Footnote Text") $
                blocksToOpenXML opts $ insertNoteRef bs)
+  modifyComments $ \cs -> cs{ openCommentIds = outer
+                            , unclosedInNotes = unclosedComments cs }
   let newnote = mknode "w:footnote" [("w:id", notenum)] contents
   modify $ \s -> s{ stFootnotes = newnote : notes }
   return [ Elem $ mknode "w:r" []

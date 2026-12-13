@@ -12,6 +12,7 @@ module Text.Pandoc.Writers.Docx.Types
   , WriterEnv (..)
   , defaultWriterEnv
   , WriterState (..)
+  , CommentState (..)
   , defaultWriterState
   , WS
   , ListMarker (..)
@@ -111,9 +112,17 @@ defaultWriterEnv = WriterEnv
   }
 
 
+-- Keep the range counts with the annotations so that they don't add
+-- a field to every copy of WriterState.
+data CommentState = CommentState
+  { commentList     :: [([(Text, Text)], [Inline])]
+  , openCommentIds  :: !(M.Map Text Int)
+  , unclosedInNotes :: !(M.Map Text Int)
+  }
+
 data WriterState = WriterState{
          stFootnotes      :: [Element]
-       , stComments       :: [([(Text, Text)], [Inline])]
+       , stComments       :: !CommentState
        , stSectionIds     :: Set.Set Text
        , stExternalLinks  :: M.Map Text Text
        , stImages         :: M.Map FilePath (String, String, Maybe MimeType, B.ByteString)
@@ -142,7 +151,7 @@ data WriterState = WriterState{
 defaultWriterState :: WriterState
 defaultWriterState = WriterState{
         stFootnotes      = defaultFootnotes
-      , stComments       = []
+      , stComments       = CommentState [] M.empty M.empty
       , stSectionIds     = Set.empty
       , stExternalLinks  = M.empty
       , stImages         = M.empty
