@@ -108,9 +108,11 @@
           # name -> version, fetched by URL rather than via callHackage.
           directHackageDeps = {
             # texmath = "0.13.2.1";
+            fast-xml = "0.2.0.0";
           };
           directHackageHashes = {
             # texmath = "sha256-Y26TvckFKQDb0MNFFwgFtYvWUb41sO+ri0arYwCQNes=";
+            fast-xml = "sha256-Hs6Ryuo7zW1HCUOYNSlEM9n/wp3CgWzjSK2i8gEF/Ck=";
           };
 
           directSources = lib.mapAttrs

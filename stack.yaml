@@ -40,6 +40,7 @@ extra-deps:
 - commonmark-pandoc-0.3.1
 - pandoc-types-1.24
 - pandoc-lua-marshal-0.4
+- fast-xml-0.2.0.0
 # needed because not yet in nixpkgs:
 - gridtables-0.1.1.1
 - djot-0.1.4.3
