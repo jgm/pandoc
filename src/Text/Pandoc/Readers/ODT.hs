@@ -35,7 +35,6 @@ import Text.Pandoc.Definition
 import Text.Pandoc.Error
 import Text.Pandoc.MediaBag
 import Text.Pandoc.Options
-import qualified Text.Pandoc.UTF8 as UTF8
 
 import Text.Pandoc.Readers.ODT.ContentReader
 import Text.Pandoc.Readers.ODT.StyleReader
@@ -142,6 +141,6 @@ archiveToODT opts archive = do
 --
 entryToXmlElem :: Entry -> Either PandocError Element
 entryToXmlElem entry =
-  case parseXMLElement . UTF8.toTextLazy . fromEntry $ entry of
+  case parseXMLElementFromBytes . fromEntry $ entry of
     Right x  -> Right x
     Left msg -> Left $ PandocXMLError (T.pack $ eRelativePath entry) msg

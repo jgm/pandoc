@@ -58,7 +58,6 @@ import Data.Text (Text)
 import Data.Maybe
 import Data.Coerce
 import Text.Pandoc.Readers.Docx.Util
-import qualified Text.Pandoc.UTF8 as UTF8
 import Text.Pandoc.XML.Light
 
 newtype CharStyleId   = CharStyleId T.Text
@@ -168,7 +167,7 @@ archiveToStyles' conv1 conv2 conv3 zf =
   case findEntryByPath "word/styles.xml" zf of
     Nothing -> (M.empty, M.empty, M.empty)
     Just entry ->
-      case parseXMLElement . UTF8.toTextLazy . fromEntry $ entry of
+      case parseXMLElementFromBytes . fromEntry $ entry of
         Left _ -> (M.empty, M.empty, M.empty)
         Right styElem ->
           let namespaces = elemToNameSpaces styElem

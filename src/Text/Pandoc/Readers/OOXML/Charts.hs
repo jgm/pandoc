@@ -23,7 +23,6 @@ import Data.List (find, nub, transpose)
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import qualified Data.Text as T
-import qualified Data.Text.Lazy.Encoding as TL
 import Data.Text (Text)
 import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Definition
@@ -49,7 +48,7 @@ readChart :: Archive -> FilePath -> Either Text Chart
 readChart archive path = do
   entry <- maybe (Left $ "Entry not found: " <> T.pack path) Right $
            findEntryByPath path archive
-  chartSpace <- parseXMLElement (TL.decodeUtf8 (fromEntry entry))
+  chartSpace <- parseXMLElementFromBytes (fromEntry entry)
   chart <- maybe (Left "Missing c:chart") Right $ child "chart" chartSpace
   plotArea <- maybe (Left "Missing c:plotArea") Right $
               child "plotArea" chart

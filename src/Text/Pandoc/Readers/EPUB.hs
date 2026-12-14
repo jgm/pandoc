@@ -42,7 +42,6 @@ import Text.Pandoc.Options (ReaderOptions (..))
 import Text.Pandoc.Readers.HTML (readHtml)
 import Text.Pandoc.Shared (addMetaField, collapseFilePath, tshow)
 import Text.Pandoc.URI (escapeURI)
-import qualified Text.Pandoc.UTF8 as UTF8 (toTextLazy)
 import Text.Pandoc.Walk (query, walk)
 import Text.Pandoc.XML.Light
 
@@ -298,9 +297,9 @@ findEntryByPathE (normalise . unEscapeString -> path) a =
 
 parseXMLDocE :: PandocMonad m => Entry -> m Element
 parseXMLDocE entry =
-  either (throwError . PandocXMLError fp) return $ parseXMLElement doc
+  either (throwError . PandocXMLError fp) return $
+    parseXMLElementFromBytes (fromEntry entry)
  where
-  doc = UTF8.toTextLazy . fromEntry $ entry
   fp  = T.pack $ eRelativePath entry
 
 findElementE :: PandocMonad m => QName -> Element -> m Element
