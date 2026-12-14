@@ -35,10 +35,9 @@ extra-deps:
 - typst-0.12.2
 - citeproc-0.14.2.1
 - texmath-0.13.4
+- doctemplates-0.12
 - git: https://github.com/jgm/pandoc-types.git
   commit: f60c6c2788960ed6d5998270da3c1a79706b2c51
-- git: https://github.com/jgm/doctemplates.git
-  commit: 09736217ba074a282c704940a6f8cd95352ae33a
 - git: https://github.com/jgm/commonmark-hs.git
   commit: 1e3a5af515f93085e7bda7b7996f28648c563f1d
   subdirs: [commonmark, commonmark-extensions, commonmark-pandoc]
