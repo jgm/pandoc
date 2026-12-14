@@ -19,11 +19,6 @@ source-repository-package
 
 source-repository-package
   type: git
-  location: https://github.com/jgm/citeproc.git
-  tag: 4300a46bee141e83761e63254bd48225d66128fb
-
-source-repository-package
-  type: git
   location: https://github.com/jgm/texmath.git
   tag: e28ac2411c2fc9190b96ca1439b5295f99b04b05
 
