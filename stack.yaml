@@ -38,10 +38,8 @@ extra-deps:
 - commonmark-0.4
 - commonmark-extensions-0.3
 - commonmark-pandoc-0.3.1
-- git: https://github.com/jgm/pandoc-types.git
-  commit: f60c6c2788960ed6d5998270da3c1a79706b2c51
-- git: https://github.com/pandoc/pandoc-lua-marshal.git
-  commit: e191efd22f33bc57b8a2ab5831b95987fcce3a6f
+- pandoc-types-1.24
+- pandoc-lua-marshal-0.4
 # needed because not yet in nixpkgs:
 - gridtables-0.1.1.1
 - djot-0.1.4.3
