@@ -19,11 +19,6 @@ source-repository-package
 
 source-repository-package
   type: git
-  location: https://github.com/jgm/texmath.git
-  tag: e28ac2411c2fc9190b96ca1439b5295f99b04b05
-
-source-repository-package
-  type: git
   location: https://github.com/jgm/commonmark-hs.git
   tag: 1e3a5af515f93085e7bda7b7996f28648c563f1d
   subdir: commonmark
