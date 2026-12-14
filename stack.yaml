@@ -35,11 +35,11 @@ extra-deps:
 - texmath-0.13.4
 - doctemplates-0.12
 - doclayout-0.6.1
+- commonmark-0.4
+- commonmark-extensions-0.3
+- commonmark-pandoc-0.3.1
 - git: https://github.com/jgm/pandoc-types.git
   commit: f60c6c2788960ed6d5998270da3c1a79706b2c51
-- git: https://github.com/jgm/commonmark-hs.git
-  commit: 1e3a5af515f93085e7bda7b7996f28648c563f1d
-  subdirs: [commonmark, commonmark-extensions, commonmark-pandoc]
 - git: https://github.com/pandoc/pandoc-lua-marshal.git
   commit: e191efd22f33bc57b8a2ab5831b95987fcce3a6f
 # needed because not yet in nixpkgs:
