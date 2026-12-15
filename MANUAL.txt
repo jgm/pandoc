@@ -1896,7 +1896,13 @@ of the user data directory, and then invoke these defaults
 from any directory using `pandoc --defaults letter`
 or `pandoc -dletter`.
 
-When multiple defaults are used, their contents will be combined.
+You can use more than one defaults file. Some list-valued options,
+such as `css`, append entries from each file in order. The entries
+under `variables` are combined by name: if two files set the same
+template variable, the later file replaces its value, even if both
+values are lists. Variables with different names are kept. To append
+a value to a template variable's list, use a subsequent `--variable`
+(`-V`) option instead.
 
 Note that, where command-line arguments may be repeated
 (`--metadata-file`, `--css`, `--include-in-header`,
