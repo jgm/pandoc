@@ -43,9 +43,7 @@
     , Space
     , Str "is"
     , Space
-    , Str "deleted."
-    , Space
-    , Str "The"
+    , Str "deleted.The"
     , Space
     , Str "paragraph"
     , Space
