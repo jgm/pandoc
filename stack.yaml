@@ -29,7 +29,7 @@ extra-deps:
 - yamlet-1.0.0.2
 - yamlet-aeson-1.0.0.1
 - ipynb-0.3
-- typst-0.12.2
+- typst-0.12.3
 - citeproc-0.14.2.1
 - texmath-0.13.4
 - doctemplates-0.12
