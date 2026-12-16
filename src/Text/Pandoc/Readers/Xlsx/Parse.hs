@@ -28,7 +28,6 @@ import Data.List (find)
 import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe, fromMaybe)
 import qualified Data.Text as T
-import qualified Data.Text.Lazy.Encoding as TL
 import Data.Text (Text)
 import Data.Time.Calendar (Day, addDays, fromGregorian, showGregorian)
 import qualified Data.Vector as V
@@ -450,9 +449,7 @@ loadXMLFromArchive archive path = do
   parseXMLFromEntry entry
 
 parseXMLFromEntry :: Entry -> Either Text Element
-parseXMLFromEntry entry =
-  let lazyText = TL.decodeUtf8 $ fromEntry entry
-   in parseXMLElement lazyText
+parseXMLFromEntry entry = parseXMLElementFromBytes (fromEntry entry)
 
 loadRelationships :: Archive -> FilePath -> Either Text [(Text, Text)]
 loadRelationships archive relsPath =

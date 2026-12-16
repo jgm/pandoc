@@ -47,7 +47,7 @@ import Text.Pandoc.Version (pandocVersionText)
 import Text.Pandoc.Writers.Shared (lookupMetaString, lookupMetaBlocks,
                                    fixDisplayMath, getLang,
                                    ensureValidXmlIdentifiers)
-import Text.Pandoc.UTF8 (fromStringLazy, fromTextLazy, toText, toTextLazy)
+import Text.Pandoc.UTF8 (fromStringLazy, fromTextLazy, toText)
 import Text.Pandoc.Walk
 import Text.Pandoc.Writers.OpenDocument (writeOpenDocument)
 import Text.Pandoc.XML
@@ -185,7 +185,7 @@ flattenODT archive = do
  where
   parseEntry :: Entry -> m Element
   parseEntry e =
-    case parseXMLElement (toTextLazy (fromEntry e)) of
+    case parseXMLElementFromBytes (fromEntry e) of
       Left msg -> throwError $ PandocXMLError (T.pack (eRelativePath e)) msg
       Right el -> return el
   getRoot :: FilePath -> m Element
@@ -255,7 +255,7 @@ embedArchiveRefs archive = go
       "object"
         | Just path <- formulaPath =<< xlinkHref el
         , Just entry <- findEntryByPath path archive
-        , Right mathml <- parseXMLElement (toTextLazy (fromEntry entry))
+        , Right mathml <- parseXMLElementFromBytes (fromEntry entry)
         -> (dropXlinkAttrs el){ elContent = [Elem mathml] }
       _ -> el{ elContent = map goContent (elContent el) }
   goContent (Elem e) = Elem (go e)
@@ -429,7 +429,7 @@ updateStyle opts mbLang arch = do
   let goEntry :: Entry -> O m Entry
       goEntry e
         | eRelativePath e == "styles.xml"
-          = case parseXMLElement (toTextLazy (fromEntry e)) of
+          = case parseXMLElementFromBytes (fromEntry e) of
               Left msg -> throwError $ PandocXMLError "styles.xml" msg
               Right d -> return $
                 toEntry "styles.xml" epochtime
@@ -539,7 +539,7 @@ referenceTextWidthPt :: WriterOptions -> Archive -> Maybe Double
 referenceTextWidthPt opts archive = do
   entry <- findEntryByPath "styles.xml" archive
   styles <- either (const Nothing) Just $
-    parseXMLElement $ toTextLazy $ fromEntry entry
+    parseXMLElementFromBytes $ fromEntry entry
   layout <- listToMaybe $ filterElementsName
     ((== "page-layout-properties") . qName) styles
   let dim attrName = do

@@ -20,7 +20,6 @@ import Codec.Archive.Zip (Archive, findEntryByPath, fromEntry)
 import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
-import qualified Data.Text.Lazy.Encoding as TL
 import Data.Text (Text)
 import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Definition
@@ -74,10 +73,7 @@ loadXMLFromArchive :: Archive -> FilePath -> Either Text Element
 loadXMLFromArchive archive path =
   case findEntryByPath path archive of
     Nothing -> Left $ "File not found in archive: " <> T.pack path
-    Just entry ->
-      let xmlBytes = fromEntry entry
-          lazyText = TL.decodeUtf8 xmlBytes
-       in parseXMLElement lazyText
+    Just entry -> parseXMLElementFromBytes (fromEntry entry)
 
 -- | Extract layout type from layout XML
 extractLayoutType :: Element -> Either Text Text

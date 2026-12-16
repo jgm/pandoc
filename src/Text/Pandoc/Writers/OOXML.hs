@@ -62,7 +62,7 @@ parseXml refArchive distArchive relpath =
          findEntryByPath relpath distArchive of
             Nothing -> throwError $ PandocSomeError $
                         T.pack relpath <> " missing in reference file"
-            Just e  -> case parseXMLElement . UTF8.toTextLazy . fromEntry $ e of
+            Just e  -> case parseXMLElementFromBytes . fromEntry $ e of
                        Left msg ->
                          throwError $ PandocXMLError (T.pack relpath) msg
                        Right d  -> return d

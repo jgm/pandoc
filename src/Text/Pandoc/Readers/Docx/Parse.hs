@@ -81,7 +81,6 @@ import Text.Pandoc.Readers.Docx.Fields
 import Text.Pandoc.Logging (LogMessage(..))
 import Text.Pandoc.Shared (filteredFilesFromArchive, safeRead)
 import Text.Parsec.Pos (initialPos)
-import qualified Text.Pandoc.UTF8 as UTF8
 import Text.TeXMath (Exp)
 import Text.TeXMath.Readers.OMML (readOMML)
 import Text.Pandoc.Readers.Docx.Symbols (symbolMap, Font(..), textToFont)
@@ -97,7 +96,7 @@ import Text.Pandoc.XML.Light
       filterElements,
       filterElementsName,
       lookupAttrBy,
-      parseXMLElement,
+      parseXMLElementFromBytes,
       elChildren,
       onlyElems,
       QName(QName, qName, qPrefix),
@@ -496,7 +495,7 @@ archiveToDocxWithWarnings archive = do
 
 parseXMLFromEntry :: Entry -> Maybe Element
 parseXMLFromEntry entry =
-  case parseXMLElement (UTF8.toTextLazy (fromEntry entry)) of
+  case parseXMLElementFromBytes (fromEntry entry) of
     Left _   -> Nothing
     Right el -> Just el
 

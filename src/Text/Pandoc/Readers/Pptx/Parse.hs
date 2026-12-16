@@ -23,7 +23,6 @@ import qualified Data.ByteString.Lazy as B
 import Data.List (find)
 import Data.Maybe (mapMaybe)
 import qualified Data.Text as T
-import qualified Data.Text.Lazy.Encoding as TL
 import Data.Text (Text)
 import System.FilePath (splitFileName)
 import qualified System.FilePath.Posix as Posix
@@ -117,7 +116,7 @@ loadXMLFromArchive archive path = do
 
 -- | Parse XML from ByteString
 parseXMLFromBS :: B.ByteString -> Either Text Element
-parseXMLFromBS = parseXMLElement . TL.decodeUtf8
+parseXMLFromBS = parseXMLElementFromBytes
 
 -- | Parse XML from Entry
 parseXMLFromEntry :: Entry -> Either Text Element

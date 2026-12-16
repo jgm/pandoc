@@ -1,6 +1,7 @@
-{-# LANGUAGE BangPatterns      #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE LambdaCase #-}
 {- |
    Module      : Text.Pandoc.XML.Light
    Copyright   : Copyright (C) 2021-2024 John MacFarlane
@@ -16,19 +17,11 @@ instead of Text, and the parser falls over on processing instructions
 (see #7091).
 
 This module exports much of the API of xml-light, but using Text instead
-of String. In addition, the xml-light parsers are replaced by xml-conduit's
-well-tested parser.  (The xml-conduit types are mapped to types
-isomorphic to xml-light's, to avoid the need for massive code modifications
-elsewhere.)  Bridge functions to map xml-light types to this module's
-types are also provided (since libraries like texmath still use xml-light).
-
-Another advantage of the xml-conduit parser is that it gives us
-detailed information on xml parse errors.
-
-In the future we may want to move to using xml-conduit or another
-xml library in the code base, but this change gives us
-better performance and accuracy without much change in the
-code that used xml-light.
+of String. The xml-light parsers are replaced by fast-xml's parser,
+whose trees are mapped to types isomorphic to xml-light's, to avoid
+the need for massive code modifications elsewhere. Bridge functions to
+map xml-light types to this module's types are also provided (since
+libraries like texmath still use xml-light).
 -}
 module Text.Pandoc.XML.Light
   ( module Text.Pandoc.XML.Light.Types
@@ -36,24 +29,29 @@ module Text.Pandoc.XML.Light
   , module Text.Pandoc.XML.Light.Output
     -- * Replacement for xml-light's Text.XML.Input
   , parseXMLElement
+  , parseXMLElementFromBytes
   , parseXMLContents
     --  * Versions that allow passing in a custom entity table
   , parseXMLElementWithEntities
   , parseXMLContentsWithEntities
   ) where
 
-import qualified Control.Exception as E
-import qualified Text.XML.Stream.Parse as P
-import Data.Conduit (runConduit, (.|))
-import qualified Data.Conduit.List as CL
+import qualified Data.ByteString as B
+import qualified Data.ByteString.Char8 as BC
+import qualified Data.ByteString.Lazy as BL
 import Data.Char (isSpace)
+import Data.List (isPrefixOf)
+import qualified Data.Map.Strict as M
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import qualified Data.Text.Encoding.Error as TEE
 import qualified Data.Text.Lazy as TL
-import qualified Data.Map as M
+import qualified Data.Text.Lazy.Encoding as TLE
+import qualified Text.XML.Fast as X
+import qualified Text.XML.Fast.SAX as X.SAX
 import Text.Pandoc.XML.Light.Types
 import Text.Pandoc.XML.Light.Proc
 import Text.Pandoc.XML.Light.Output
-import qualified Data.XML.Types as XML
 
 -- Drop in replacement for parseXMLDoc in xml-light.
 parseXMLElement :: TL.Text -> Either T.Text Element
@@ -65,15 +63,30 @@ parseXMLElement = parseXMLElementWithEntities mempty
 parseXMLElementWithEntities :: M.Map T.Text T.Text
                             -> TL.Text -> Either T.Text Element
 parseXMLElementWithEntities entityMap t =
-  parseXMLContentsWithEntities entityMap t >>= documentElement
+  case parseDocument (parseOptions entityMap) (prepareInput t) of
+    Left err  -> Left (renderError err)
+    Right e   -> Right e
+
+-- | Like 'parseXMLElement', but for the bytes of an XML file, as
+-- stored in a zip archive. The parser decodes them itself, honouring a
+-- byte order mark and the encoding in the XML declaration (UTF-8,
+-- UTF-16, US-ASCII or ISO-8859-1), and reports invalid input as an
+-- error. A document that declares another encoding, or one that
+-- contradicts its bytes, is read as UTF-8 instead, with invalid bytes
+-- replaced.
+parseXMLElementFromBytes :: BL.ByteString -> Either T.Text Element
+parseXMLElementFromBytes bytes =
+  case parseDocument (parseOptions mempty) (BL.toStrict bytes) of
+    Right e -> Right e
+    Left err
+      | X.errorOffset err == 0
+      , any (`isPrefixOf` X.errorMessage err) encodingErrors ->
+          parseXMLElement (TLE.decodeUtf8With TEE.lenientDecode bytes)
+      | otherwise -> Left (renderError err)
  where
-  -- 'parseXMLContentsWithEntities' has already dropped whitespace
-  -- around a lone root element, so anything else left here is either
-  -- a missing root or content outside of it.
-  documentElement [Elem e] = Right e
-  documentElement cs
-    | null [e | Elem e <- cs] = Left "XML document has no root element"
-    | otherwise = Left "unexpected content after the root XML element"
+  encodingErrors = [ "unsupported encoding"
+                   , "document declares UTF-16"
+                   , "byte order or encoding contradicts" ]
 
 parseXMLContents :: TL.Text -> Either T.Text [Content]
 parseXMLContents = parseXMLContentsWithEntities mempty
@@ -85,93 +98,177 @@ parseXMLContents = parseXMLContentsWithEntities mempty
 parseXMLContentsWithEntities :: M.Map T.Text T.Text
                              -> TL.Text -> Either T.Text [Content]
 parseXMLContentsWithEntities entityMap t =
-  case runConduit (CL.sourceList (TL.toChunks t) .| parser
-                    .| CL.fold step (Right ([], [], M.empty))) of
-    Left err -> Left . T.pack . E.displayException $ (err :: E.SomeException)
-    Right st -> normalizeTop <$> finishContents st
+  case parseDocument opts input of
+    Right e -> Right [Elem e]
+    Left err ->
+      -- Not a document with one root element: parse it as the
+      -- content of an element.
+      case parseDocument opts (wrapStart <> input <> "</w>") of
+        Right e -> Right (normalizeTop (elContent e))
+        Left err'
+          -- report the error of the parse that got further
+          | X.errorOffset err' - wrapLen > X.errorOffset err ->
+              Left (renderError (unwrapError err'))
+          | otherwise -> Left (renderError err)
  where
-   parser = P.parseTextPos P.def{ P.psRetainNamespaces = True
-                                , P.psDecodeEntities =
-                                    entityResolver entityMap }
+  opts = parseOptions entityMap
+  input = prepareInput t
+  wrapStart = "<w>"
+  wrapLen = B.length wrapStart
+  unwrapError e
+    | X.errorLine e == 1 = e{ X.errorColumn = X.errorColumn e - wrapLen }
+    | otherwise = e
 
-entityResolver :: M.Map T.Text T.Text -> T.Text -> XML.Content
-entityResolver entityMap ref =
-  case M.lookup ref entityMap of
-    Nothing -> XML.ContentEntity ref
-    Just t' -> XML.ContentText t'
+-- An element that is being built: its name, attributes, the namespaces
+-- in scope, its children so far in reverse order, and, if it declares
+-- namespaces, the name cache of its parent.
+data Frame = Frame !QName ![Attr] !Scope ![Content] !(Maybe NameCache)
 
--- An element that is being built, with its children so far in reverse order.
-data Frame = Frame QName [Attr] [Content]
+-- Element and attribute names seen so far, so that repeated names
+-- share one 'QName'. Valid only for the namespaces in scope.
+data NameCache = NameCache !(M.Map B.ByteString QName)
+                           !(M.Map B.ByteString QName)
 
--- The top-level contents built so far (reversed), the stack of
--- open elements (innermost first), and the names seen so far, so
--- that repeated names share one 'QName'; or an error.
-type BuildState = Either T.Text ([Content], [Frame], NameCache)
+emptyCache :: NameCache
+emptyCache = NameCache M.empty M.empty
 
--- Keyed on all three fields: the 'Eq' instance of 'XML.Name' ignores
--- the prefix.
-type NameCache = M.Map (T.Text, Maybe T.Text, Maybe T.Text) QName
+-- The finished root element, or the name cache and the stack of open
+-- elements.
+data BuildState = Done !Element | Open !NameCache ![Frame]
 
--- Fold one parse event into the content forest being built, checking
--- that start and end tags are balanced.
-step :: BuildState -> P.EventPos -> BuildState
-step st@(Left _) _ = st
-step (Right (cs, stack, names)) (pos, event) =
-  case event of
-    XML.EventBeginElement name attribs -> do
-      let (names', qname) = internName names name
-      (names'', attrs) <- internAttrs names' attribs
-      Right (cs, Frame qname attrs [] : stack, names'')
-    XML.EventEndElement name ->
-      case stack of
-        Frame fname attrs children : stack'
-          | nameToQName name == fname ->
-              emit (Elem (Element fname attrs (mergeText (reverse children))
-                           Nothing)) stack'
-        _ -> Left $ atPos $ "Unexpected close tag " <>
-                      showQ (nameToQName name)
-    XML.EventContent c ->
-      case contentToText c of
-        Left e -> Left e
-        Right txt -> emit (textContent txt) stack
-    XML.EventCDATA txt -> emit (textContent txt) stack
-    _ -> Right (cs, stack, names)
-      -- skip begin/end document, doctype, comments, and PIs
+-- | Parse a document into its root element, building the tree from
+-- the parser's events.
+parseDocument :: X.ParseOptions -> B.ByteString -> Either X.XmlError Element
+parseDocument opts input =
+  X.SAX.foldWith opts handler (Open emptyCache []) input >>= \case
+    Done e -> Right e
+    Open _ _ -> Left (X.XmlError 0 1 1 "no root element")
  where
-  -- add finished content to the enclosing element (or the top level)
-  emit c [] = Right (c : cs, [], names)
-  emit c (Frame name attrs children : stack') =
-    Right (cs, Frame name attrs (c : children) : stack', names)
+  handler = X.SAX.defaultHandler
+    { X.SAX.onStartElement = start
+    , X.SAX.onEndElement = end
+    , X.SAX.onText = text
+    , X.SAX.onCData = text
+    }
+  start (Open cache0 stack) name attrs =
+    let outer = case stack of
+                  Frame _ _ sc _ _ : _ -> sc
+                  [] -> rootScope
+        (scope, saved, cache1)
+          | any (isNamespaceDecl . X.attrName) attrs =
+              (foldr declare outer attrs, Just cache0, emptyCache)
+          | otherwise = (outer, Nothing, cache0)
+        NameCache elems1 attrNames1 = cache1
+        (elems2, !qname) = intern elems1 name (elementQName scope (splitName name))
+        (attrNames2, !attrs') = convertAttrs scope attrNames1 attrs
+        cache3 = NameCache elems2 attrNames2
+    in Open cache3 (Frame qname attrs' scope [] saved : stack)
+  start st _ _ = st
+  end (Open cache (Frame qname attrs _ children saved : stack)) _ =
+    let !e = Element qname attrs (mergeText (reverse children)) Nothing
+        cache' = maybe cache id saved
+    in case stack of
+         [] -> Done e
+         _  -> Open cache' (addChild (Elem e) stack)
+  end st _ = st
+  text (Open cache stack@(_ : _)) txt =
+    let !t' = toText txt
+    in Open cache (addChild (Text (CData CDataText t' Nothing)) stack)
+  text st _ = st
+  addChild c (Frame qname attrs scope cs saved : stack) =
+    Frame qname attrs scope (c : cs) saved : stack
+  addChild _ [] = []
 
-  textContent txt = Text (CData CDataText txt Nothing)
+-- Look a name up in the cache, or add it with the given 'QName'.
+intern :: M.Map B.ByteString QName -> B.ByteString -> QName
+       -> (M.Map B.ByteString QName, QName)
+intern cache key qname =
+  case M.lookup key cache of
+    Just q  -> (cache, q)
+    Nothing -> (M.insert key qname cache, qname)
 
-  internAttrs ns [] = Right (ns, [])
-  internAttrs ns ((name, vals) : rest) = do
-    let (ns', key) = internName ns name
-    !val <- T.concat <$> mapM contentToText vals
-    (ns'', attrs) <- internAttrs ns' rest
-    Right (ns'', Attr key val : attrs)
+isNamespaceDecl :: B.ByteString -> Bool
+isNamespaceDecl n = n == "xmlns" || "xmlns:" `B.isPrefixOf` n
 
-  contentToText (XML.ContentText txt) = Right txt
-  contentToText (XML.ContentEntity ref) =
-    Left $ atPos $ "Unresolved entity &" <> ref <> ";"
+parseOptions :: M.Map T.Text T.Text -> X.ParseOptions
+parseOptions entityMap =
+  X.defaultParseOptions
+    { X.optExtraEntities =
+        M.fromDistinctAscList [ (TE.encodeUtf8 k, TE.encodeUtf8 v)
+                              | (k, v) <- M.toAscList entityMap ] }
 
-  atPos msg = case pos of
-                Just pr -> T.pack (show pr) <> ": " <> msg
-                Nothing -> msg
+-- | The input as UTF-8. The text has already been decoded, so an
+-- encoding named in the XML declaration no longer applies: the
+-- declaration is replaced by spaces, which keeps error positions.
+prepareInput :: TL.Text -> B.ByteString
+prepareInput t = blankDecl (BL.toStrict (TLE.encodeUtf8 t))
+ where
+  blankDecl bs =
+    let (bom, rest) = if "\xEF\xBB\xBF" `B.isPrefixOf` bs
+                         then B.splitAt 3 bs
+                         else (B.empty, bs)
+    in if "<?xml" `B.isPrefixOf` rest
+          && maybe False isSpace (BC.indexMaybe rest 5)
+          then case B.breakSubstring "?>" rest of
+                 (decl, after) | not (B.null after) ->
+                   bom <> BC.replicate (B.length decl + 2) ' ' <> B.drop 2 after
+                 _ -> bs
+          else bs
 
-finishContents :: BuildState -> Either T.Text [Content]
-finishContents (Left e) = Left e
-finishContents (Right (cs, [], _)) = Right (mergeText (reverse cs))
-finishContents (Right (_, Frame name _ _ : _, _)) =
-  Left $ "Missing close tag for " <> showQ name
+renderError :: X.XmlError -> T.Text
+renderError e = T.pack (show (X.errorLine e) <> ":" <> show (X.errorColumn e)
+                         <> ": " <> X.errorMessage e)
 
-showQ :: QName -> T.Text
-showQ (QName name _ Nothing)    = name
-showQ (QName name _ (Just pre)) = pre <> ":" <> name
+-- The namespaces in scope: the default namespace, and the prefixes.
+data Scope = Scope !(Maybe T.Text) !(M.Map T.Text T.Text)
 
--- Merge adjacent text nodes (the stream parser splits text at
--- entity and CDATA boundaries).
+rootScope :: Scope
+rootScope = Scope Nothing M.empty
+
+-- Add the namespace declarations among an element's attributes.
+declare :: X.Attribute -> Scope -> Scope
+declare (X.Attribute n v) sc@(Scope d ps)
+  | n == "xmlns" = Scope (if B.null v then Nothing else Just (toText v)) ps
+  | "xmlns:" `B.isPrefixOf` n =
+      Scope d (M.insert (toText (B.drop 6 n)) (toText v) ps)
+  | otherwise = sc
+
+elementQName :: Scope -> (Maybe T.Text, T.Text) -> QName
+elementQName (Scope def _) (Nothing, local) = QName local def Nothing
+elementQName scope (Just pre, local) = prefixedQName scope pre local
+
+prefixedQName :: Scope -> T.Text -> T.Text -> QName
+prefixedQName _ "xml" local =
+  QName local (Just "http://www.w3.org/XML/1998/namespace") (Just "xml")
+prefixedQName (Scope _ prefixes) pre local =
+  QName local (M.lookup pre prefixes) (Just pre)
+
+-- The attributes, with names and values evaluated.
+convertAttrs :: Scope -> M.Map B.ByteString QName -> [X.Attribute]
+             -> (M.Map B.ByteString QName, [Attr])
+convertAttrs scope = go
+ where
+  go cache [] = (cache, [])
+  go cache (X.Attribute n v : rest) =
+    case intern cache n (attrQName (splitName n)) of
+      (cache', key) ->
+        let !val = toText v
+        in case go cache' rest of
+             (cache'', rest') -> key `seq` (cache'', Attr key val : rest')
+  attrQName (Nothing, local) = QName local Nothing Nothing
+  attrQName (Just "xmlns", local) = QName local Nothing (Just "xmlns")
+  attrQName (Just pre, local) = prefixedQName scope pre local
+
+splitName :: B.ByteString -> (Maybe T.Text, T.Text)
+splitName n = case BC.elemIndex ':' n of
+  Just i  -> (Just (toText (B.take i n)), toText (B.drop (i + 1) n))
+  Nothing -> (Nothing, toText n)
+
+toText :: B.ByteString -> T.Text
+toText = TE.decodeUtf8
+
+-- Merge adjacent text nodes (CDATA sections, and text on either side
+-- of a skipped comment, are separate nodes).
 mergeText :: [Content] -> [Content]
 mergeText (Text cd : cs) =
   case span isText cs of
@@ -185,32 +282,13 @@ mergeText (Text cd : cs) =
 mergeText (c : cs) = c : mergeText cs
 mergeText [] = []
 
--- If the content is a single element surrounded only by whitespace
--- (as in a complete XML document, where there may be newlines after
--- an XML declaration or DOCTYPE), drop the whitespace.
+-- If the content is a single element surrounded only by whitespace,
+-- drop the whitespace.
 normalizeTop :: [Content] -> [Content]
 normalizeTop cs =
-  case filter (not . isWhitespaceText) cs of
+  case filter (not . isWhitespaceText) (mergeText cs) of
     cs'@[Elem _] -> cs'
-    _            -> cs
+    _            -> mergeText cs
  where
   isWhitespaceText (Text cd) = T.all isSpace (cdData cd)
   isWhitespaceText _         = False
-
-internName :: NameCache -> XML.Name -> (NameCache, QName)
-internName names name@(XML.Name local ns pre) =
-  case M.lookup key names of
-    Just qname -> (names, qname)
-    Nothing -> let qname = nameToQName name
-               in qname `seq` (M.insert key qname names, qname)
- where
-  key = (local, ns, pre)
-
-nameToQName :: XML.Name -> QName
-nameToQName (XML.Name localName mbns mbpref) =
-  case mbpref of
-    Nothing ->
-      case T.stripPrefix "xmlns:" localName of
-        Just rest -> QName rest mbns (Just "xmlns")
-        Nothing   -> QName localName mbns mbpref
-    _ -> QName localName mbns mbpref
