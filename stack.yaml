@@ -31,7 +31,7 @@ extra-deps:
 - ipynb-0.3
 - typst-0.12.3
 - citeproc-0.14.2.1
-- texmath-0.13.4
+- texmath-0.13.5
 - doctemplates-0.12
 - doclayout-0.6.1
 - commonmark-0.4
