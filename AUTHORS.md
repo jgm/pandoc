@@ -104,6 +104,7 @@
 - Daniel Bergey
 - Daniel Kessler
 - Daniel Maslowski
+- Daniel Scherzer
 - Daniel T. Staal
 - Daniele D'Orazio
 - David A Roberts
@@ -215,6 +216,7 @@
 - Jared Lander
 - Jason Ronallo
 - Jeff Arnold
+- Jeff Lockhart
 - Jeff Runningen
 - Jens Getreu
 - Jens Petersen
@@ -242,6 +244,7 @@
 - Jonathan Dönszelmann
 - Jose Luis Duran
 - José de Mattos Neto
+- José Lorenzo Rodríguez
 - Josef Svenningsson
 - Joseph C. Sible
 - Julia Diaz
@@ -261,6 +264,7 @@
 - Kristof Bastiaensen
 - Krystof Beuermann
 - Kyohei Takahashi
+- Laksh Agarwal
 - Lars-Dominik Braun
 - Laurent P. René de Cotret
 - Lawrence Chonavel
@@ -270,7 +274,7 @@
 - Lila
 - Link Swanson
 - Loïc Grobol
-- Lorenzo
+- Lu Jing
 - Lucas Escot
 - Lucas Viana
 - Lucas V. R
@@ -468,6 +472,7 @@
 - Vladimir Alexiev
 - Waldir Pimenta
 - Wandmalfarbe
+- Wei-Lun Li
 - Wentao Han
 - Wikiwide
 - William Lupton
@@ -477,6 +482,7 @@
 - Wout Gevaert
 - Wrong-Code
 - Xavier Olive
+- Xingyu Zhong
 - Yan Pashkovsky
 - Yann Trividic
 - Yehuda Katz
@@ -523,6 +529,7 @@
 - lux-lth
 - luz paz
 - lwolfsonkin
+- marwan2585
 - massifrg
 - mbracke
 - mbrackeantidot
