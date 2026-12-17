@@ -77,13 +77,6 @@ if arch(wasm32)
 
   source-repository-package
     type: git
-    location: https://github.com/snoyberg/conduit.git
-    tag: 6b98f070fea09a3bf0a5d0897a2e27e3aa91c8fe
-    subdir: conduit-extra
-    post-checkout-command: sh -c "patch -N -p1 < ../../../wasm/patches/conduit-extra.patch"
-
-  source-repository-package
-    type: git
     location: https://github.com/jappeace/ram.git
     tag:  6e49475ae7b4b3545923407388690234d838dc45
     post-checkout-command: sh -c "patch -N -p1 < ../../../wasm/patches/memory.patch"
@@ -93,13 +86,6 @@ if arch(wasm32)
     location: https://github.com/fpco/streaming-commons.git
     tag: v0.2.3.1
     post-checkout-command: sh -c "patch -N -p1 < ../../../wasm/patches/streaming-commons.patch"
-
-  source-repository-package
-    type: git
-    location: https://github.com/snoyberg/xml.git
-    tag: xml-conduit/1.10.1.0
-    subdir: xml-conduit
-    post-checkout-command: sh -c "patch -N -p1 < ../../../wasm/patches/xml-conduit.patch"
 
   source-repository-package
     type: git
