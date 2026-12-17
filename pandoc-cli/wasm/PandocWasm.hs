@@ -23,7 +23,7 @@ import Text.Pandoc (Verbosity(ERROR), pandocVersion, Reader, Writer, PandocIO,
                     readers, writers, runIO, setUserDataDir)
 import Text.Pandoc.Highlighting (highlightingStyles)
 import Text.Pandoc.Templates (getDefaultTemplate)
-import Skylighting (defaultSyntaxMap, Syntax(..))
+import Skylighting (defaultSyntaxMap, SyntaxMap(..))
 import Text.Pandoc.Extensions (extensionsToList, extensionEnabled, getAllExtensions,
                                getDefaultExtensions)
 import Text.Pandoc.Error
@@ -106,10 +106,8 @@ query ptr len =
         Right PandocVersion -> jsonOut $ showVersion pandocVersion
         Right HighlightStyles -> jsonOut $ map fst highlightingStyles
         Right HighlightLanguages -> jsonOut $ sort $
-          [ T.toLower (sShortname s)
-            | s <- M.elems defaultSyntaxMap
-            , sShortname s `notElem` ["Alert", "Alert_indent"]
-          ]
+          [ s | s <- M.keys (smShortnameIndex defaultSyntaxMap)
+              , s `notElem` ["alert", "alert_indent"] ]
         Right (DefaultTemplate format) -> do
           templ <- runIO $
                      case splitExtension (T.unpack format) of
