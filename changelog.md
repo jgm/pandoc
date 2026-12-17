@@ -440,6 +440,15 @@
 
   * Text.Pandoc.XML.Light:
 
+    + Use fast-xml for XML parsing (#12243, José Lorenzo Rodríguez).
+      Replace the xml-conduit based parser in Text.Pandoc.XML.Light with
+      one built on fast-xml's SAX interface. Element and attribute names
+      are interned per namespace scope to keep memory use down.
+      Add `parseXMLElementFromBytes`, which parses a ByteString
+      directly and lets fast-xml detect the encoding. Readers and
+      writers that parse entries from zip archives (docx, pptx, xlsx,
+      odt, epub) now use it, so UTF-16 and ISO-8859-1 entries are read
+      correctly instead of raising an uncaught decoding error.
     + Share repeated element and attribute names (José Lorenzo Rodríguez).
     + Build attributes strictly (José Lorenzo Rodríguez).
 
