@@ -107,13 +107,14 @@ data ReaderState
                    -- | Whether we are reading the content of inline code
                    -- or a code block, where spaces must be kept verbatim
                  , inCode           :: Bool
+                 , readingFigureTextBox :: Bool
                  }
   deriving ( Show )
 
 readerState :: Bool -> Styles -> [(FilePath, B.ByteString)] -> ReaderState
 readerState keepStyles' styles media =
   ReaderState styles [] 0 M.empty Nothing Nothing M.empty Set.empty
-              (M.fromList media) mempty keepStyles' False
+              (M.fromList media) mempty keepStyles' False False
 
 -- | Run a reader for code content, in which spaces are read verbatim
 -- rather than as (collapsible) 'Space' elements.
@@ -995,12 +996,19 @@ read_frame_img img = do
       -- note: the remaining attributes are read in the context of the
       -- enclosing draw:frame, not of the draw:image
       let exts = extensionsFromList [Ext_auto_identifiers]
+          descName = XML.QName "desc"
+            (Just "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0") Nothing
       w          <- findAttr' NsSVG "width"
       h          <- findAttr' NsSVG "height"
       titleNodes <- matchContent' [ read_frame_title ]
-      -- trimmed because a pretty-printed file indents the children of
-      -- the frame, and that whitespace is not alt text
-      alt        <- trimInlines <$> matchContent [] read_plain_text
+      inTextBox  <- readingFigureTextBox <$> getExtraState
+      desc       <- if inTextBox
+                       then pure Nothing
+                       else XML.findChild descName <$> getCurrentElement
+      -- Keep the legacy direct frame text when there is no description.
+      -- Trim indentation from either source.
+      alt        <- trimInlines <$> maybe (matchContent [] read_plain_text)
+                                          (pure . text . XML.strContent) desc
       return $ firstMatch
              $ imageWith (image_attributes w h) src
                          (inlineListToIdentifier exts (toList titleNodes))
@@ -1111,8 +1119,14 @@ read_frame_text_box :: XML.Element -> ODTReader (FirstMatch Inlines)
 read_frame_text_box box = do
   -- caption paragraphs must not be wrapped in Divs (see
   -- 'read_img_with_caption')
-  paragraphs <- executeIn box (matchSmushedChildBlocks' [ read_paragraph' False ])
-  return $ read_img_with_caption $ toList paragraphs
+  -- The figure parser uses the nested image label as a caption fallback.
+  -- Keep it on the legacy frame text so a description stays invisible.
+  previous <- readingFigureTextBox <$> getExtraState
+  modifyExtraState $ \st -> st{ readingFigureTextBox = True }
+  paragraphs <- tryC $
+    executeIn box (matchSmushedChildBlocks' [ read_paragraph' False ])
+  modifyExtraState $ \st -> st{ readingFigureTextBox = previous }
+  read_img_with_caption . toList <$> fromFallible paragraphs
 
 read_img_with_caption :: [Block] -> FirstMatch Inlines
 read_img_with_caption (Para [Image attr alt (src,title)] : _) =

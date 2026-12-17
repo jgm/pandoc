@@ -13,14 +13,17 @@ Tests for the ODT reader.
 -}
 module Tests.Readers.ODT (tests) where
 
+import Codec.Archive.Zip (addEntryToArchive, emptyArchive, fromArchive, toEntry)
 import Control.Monad (liftM)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as B
 import Data.Text (unpack)
 import System.IO.Unsafe (unsafePerformIO)
 import Test.Tasty
+import Test.Tasty.HUnit
 import Tests.Helpers
 import Text.Pandoc
+import qualified Text.Pandoc.Builder as Bld
 import qualified Text.Pandoc.UTF8 as UTF8
 
 defopts :: ReaderOptions
@@ -39,10 +42,59 @@ tests = testsComparingToMarkdown ++ testsComparingToNative ++
               (compareFODTToNative defopts "odt/fodt/styles.fodt"
                                            "odt/fodt-native/styles-off.native")
           ]
+        , testCase "inline image descriptions (#12228)" $ do
+            actual <- runIOorExplode $ readODT defopts imageDescriptionsODT
+            actual @?= Bld.doc
+              ( Bld.figure (Caption Nothing [Plain []])
+                           (Bld.plain (Bld.image "dot.png" "" mempty))
+             <> Bld.para ("See " <> Bld.image "dot.png" "image-title"
+                                         "Café & <tag>" <> ".")
+             <> Bld.para (Bld.image "dot.png" "" "Legacy text") )
+        , testCase "locally declared image description namespace (#12228)" $ do
+            actual <- runIOorExplode $ readODT defopts $ imageODT ""
+              [ "<text:p><draw:frame><draw:image xlink:href=\"dot.png\"/>"
+              , "<desc xmlns=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\">"
+                <> "Local description</desc></draw:frame></text:p>"
+              ]
+            actual @?= Bld.doc (Bld.para (Bld.image "dot.png" "" "Local description"))
         ]
   where
     stylesopts = defopts{ readerExtensions = enableExtension Ext_styles
                                                (readerExtensions defopts) }
+
+-- The input is independent of the Pandoc writer. Use a different prefix
+-- for the SVG-compatible namespace to check URI-based matching.
+imageDescriptionsODT :: B.ByteString
+imageDescriptionsODT =
+  imageODT " xmlns:description=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\""
+    [ "<text:p><draw:frame><draw:text-box><text:p><draw:frame>"
+    , "<draw:image xlink:href=\"dot.png\"/>"
+    , "<description:desc>Image in a text box</description:desc>"
+    , "</draw:frame></text:p></draw:text-box></draw:frame></text:p>"
+    , "<text:p>See <draw:frame text:anchor-type=\"as-char\">"
+    , "<draw:image xlink:href=\"dot.png\"/>"
+    , "<description:title>Image Title</description:title>"
+    , "<description:desc> Caf&#233; &amp; &lt;tag&gt; </description:desc>"
+    , "</draw:frame>.</text:p>"
+    , "<text:p><draw:frame><draw:image xlink:href=\"dot.png\"/>"
+    , " Legacy text </draw:frame></text:p>"
+    ]
+
+imageODT :: B.ByteString -> [B.ByteString] -> B.ByteString
+imageODT namespaces paragraphs =
+  fromArchive $ addEntryToArchive (toEntry "content.xml" 0 content) $
+                addEntryToArchive (toEntry "styles.xml" 0 styles) emptyArchive
+ where
+  officeNS = " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""
+  styles = "<office:document-styles" <> officeNS <>
+           "><office:styles/></office:document-styles>"
+  content = B.intercalate "\n" $
+    [ "<office:document-content" <> officeNS
+    , " xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\""
+    , " xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\""
+    , " xmlns:xlink=\"http://www.w3.org/1999/xlink\"" <> namespaces <> ">"
+    , "<office:body><office:text>"
+    ] ++ paragraphs ++ ["</office:text></office:body></office:document-content>"]
 
 testsComparingToMarkdown :: [TestTree]
 testsComparingToMarkdown    = map nameToTest namesOfTestsComparingToMarkdown

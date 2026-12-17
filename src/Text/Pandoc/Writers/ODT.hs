@@ -326,7 +326,14 @@ pandocToODT opts doc@(Pandoc meta _) = do
   -- handle formulas and pictures
   -- picEntriesRef <- P.newIORef ([] :: [Entry])
   let refTextWidth = referenceTextWidthPt opts refArchive
-  doc' <- walkM (transformPicMath opts refTextWidth) $ walk fixDisplayMath doc
+      -- Keep the description before the media walk replaces math with ODF
+      -- markup. The original label still provides the missing-image fallback.
+      rememberDescription (Image (ident, classes, attrs) label target) =
+        Image (ident, classes, ("odt-description", stringifyInlines label) : attrs)
+              label target
+      rememberDescription inline = inline
+  doc' <- walkM (transformPicMath opts refTextWidth) $
+             walk rememberDescription $ walk fixDisplayMath doc
   tpl <- maybe (lift $ compileDefaultTemplate "opendocument") pure
            (writerTemplate opts)
   newContents <- lift $ writeOpenDocument
@@ -552,7 +559,7 @@ referenceTextWidthPt opts archive = do
 
 transformPicMath :: PandocMonad m
                  => WriterOptions -> Maybe Double -> Inline -> O m Inline
-transformPicMath opts mbTextWidthPt (Image attr@(id', cls, _) lab (src,t)) =
+transformPicMath opts mbTextWidthPt (Image attr@(id', cls, kvs) lab (src,t)) =
   catchError
    (do (img, mbMimeType) <- P.fetchItem src
        (ptX, ptY) <- case imageSize opts img of
@@ -609,7 +616,8 @@ transformPicMath opts mbTextWidthPt (Image attr@(id', cls, _) lab (src,t)) =
                     let entry = toEntry newsrc epochtime $ toLazy img
                     modify $ \st -> st{ stEntries = entry : entries }
                     return $ T.pack newsrc
-       return $ Image newattr lab (src', t))
+       let description = maybe lab (pure . Str) $ lookup "odt-description" kvs
+       return $ Image newattr description (src', t))
    (\e -> do
        report $ CouldNotFetchResource src $ T.pack (show e)
        return $ Emph lab)

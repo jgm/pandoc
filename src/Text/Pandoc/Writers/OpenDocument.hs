@@ -34,7 +34,8 @@ import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Logging
 import Text.Pandoc.Options
 import Text.DocLayout hiding (link)
-import Text.Pandoc.Shared (linesToPara, plainToPara, tshow, blocksToInlines)
+import Text.Pandoc.Shared (linesToPara, plainToPara, tshow, blocksToInlines,
+                           stringifyInlines)
 import qualified Text.Pandoc.Translations as Term (Term(Figure, Table))
 import Text.Pandoc.Walk
 import Text.Pandoc.Writers.Math
@@ -804,16 +805,21 @@ inlineToOpenDocument o ils
     Link _ l (s,t) -> do
       identTypes <- gets stIdentTypes
       mkLink o identTypes s t <$> inlinesToOpenDocument o l
-    Image attr _ (s,t) -> mkImg attr s t
+    Image attr alt (s,_) -> mkImg attr alt s
     Note        l  -> mkNote l
     where
       unhighlighted s = inlinedCode $ preformatted s
       inlinedCode s = return $ inTags False "text:span"
                                  [("text:style-name", "Source_20_Text")] s
-      mkImg (_, _, kvs) s _ = do
+      mkImg (_, _, kvs) alt s = do
                id' <- gets stImageId
                modify (\st -> st{ stImageId = id' + 1 })
-               let getDims [] = []
+               let description = stringifyInlines alt
+                   descriptionTag
+                     | T.null description = mempty
+                     | otherwise = inTagsSimple "svg:desc" $
+                         literal $ escapeStringForXML description
+                   getDims [] = []
                    getDims (("width", w) :xs) = ("svg:width", w)  : getDims xs
                    getDims (("rel-width", w):xs) = ("style:rel-width", w) : getDims xs
                    getDims (("height", h):xs) = ("svg:height", h) : getDims xs
@@ -831,6 +837,7 @@ inlineToOpenDocument o ils
                                                  , ("xlink:type"   , "simple")
                                                  , ("xlink:show"   , "embed" )
                                                  , ("xlink:actuate", "onLoad")]
+                     <> descriptionTag
       mkSpan attr xs =  do
         let (ident,_,kvs) = attr
             i = maybe id (\sty ->
