@@ -73,6 +73,28 @@ checked="" />checked</label></p></li>
 </ul>
 ```
 
+Combine task list and wrapper classes (#12249).
+
+```
+% pandoc -f commonmark+attributes+task_lists
+{.urgent}
+- [ ] foo
+^D
+<ul class="task-list urgent">
+<li><label><input type="checkbox" />foo</label></li>
+</ul>
+```
+
+```
+% pandoc -i -f commonmark+attributes+task_lists
+{#todo .urgent .task-list title="tasks"}
+- [ ] foo
+^D
+<ul id="todo" class="incremental task-list urgent" title="tasks">
+<li><label><input type="checkbox" />foo</label></li>
+</ul>
+```
+
 latex task list test:
 
 ```

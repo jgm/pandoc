@@ -505,28 +505,33 @@ prefixedId opts s =
 toList :: PandocMonad m
        => (Html -> Html)
        -> WriterOptions
+       -> Attr
        -> [Html]
        -> StateT WriterState m Html
-toList listop opts items = do
+toList listop opts (ident, classes, kvs) items = do
     slideVariant <- gets stSlideVariant
-    return $
-      if writerIncremental opts
-         then if slideVariant /= RevealJsSlides
-                 then  listop (mconcat items) ! A.class_ "incremental"
-                 else listop $ mconcat $ map (! A.class_ "fragment") items
-         else listop $ mconcat items
+    let incremental = writerIncremental opts
+        reveal = slideVariant == RevealJsSlides
+        classes' = ["incremental" | incremental && not reveal] ++ classes
+        items' = if incremental && reveal
+                    then map (! A.class_ "fragment") items
+                    else items
+    addAttrs opts (ident, classes', kvs) $ listop $ mconcat items'
 
 unordList :: PandocMonad m
-          => WriterOptions -> [Html] -> StateT WriterState m Html
-unordList opts = toList H.ul opts . toListItems
+          => WriterOptions -> Attr -> [[Block]] -> StateT WriterState m Html
+unordList opts (ident, classes, kvs) lst = do
+  contents <- mapM (listItemToHtml opts) lst
+  let classes' = ["task-list" | isJust (mapM toTaskListItem lst)] ++ classes
+  toList H.ul opts (ident, classes', kvs) $ toListItems contents
 
 ordList :: PandocMonad m
         => WriterOptions -> [Html] -> StateT WriterState m Html
-ordList opts = toList H.ol opts . toListItems
+ordList opts = toList H.ol opts nullAttr . toListItems
 
 defList :: PandocMonad m
         => WriterOptions -> [Html] -> StateT WriterState m Html
-defList opts items = toList H.dl opts (items ++ [nl])
+defList opts items = toList H.dl opts nullAttr (items ++ [nl])
 
 listItemToHtml :: PandocMonad m
                => WriterOptions -> [Block] -> StateT WriterState m Html
@@ -935,8 +940,11 @@ blockToHtmlInner opts (Div (ident, "section":dclasses, dkvs)
 blockToHtmlInner opts (Div (ident, classes, kvs) [b])
   | Just "1" <- lookup "wrapper" kvs
     -- unwrap "wrapper" div, putting attr on child
-  = blockToHtmlInner opts b >>=
-      addAttrs opts (ident, classes, [(k,v) | (k,v) <- kvs, k /= "wrapper"])
+  = case b of
+      BulletList lst -> unordList opts attr lst
+      _ -> blockToHtmlInner opts b >>= addAttrs opts attr
+  where
+    attr = (ident, classes, [(k,v) | (k,v) <- kvs, k /= "wrapper"])
 blockToHtmlInner opts (Div attr@(ident, classes, kvs') bs) = do
   html5 <- gets stHtml5
   slideVariant <- gets stSlideVariant
@@ -1111,10 +1119,7 @@ blockToHtmlInner opts (Header level (ident,classes,kvs) lst) = do
               5 -> H.h5 contents'
               6 -> H.h6 contents'
               _ -> H.p  contents'
-blockToHtmlInner opts (BulletList lst) = do
-  contents <- mapM (listItemToHtml opts) lst
-  (if isJust (mapM toTaskListItem lst) then (! A.class_ "task-list") else id) <$>
-    unordList opts contents
+blockToHtmlInner opts (BulletList lst) = unordList opts nullAttr lst
 blockToHtmlInner opts (OrderedList (startnum, numstyle, _) lst) = do
   contents <- mapM (listItemToHtml opts) lst
   html5 <- gets stHtml5
