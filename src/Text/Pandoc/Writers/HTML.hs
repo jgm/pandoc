@@ -1278,15 +1278,14 @@ tableToHtml opts (Ann.Table attr caption colspecs thead tbodies tfoot) = do
   bodies <- intersperse (nl) <$> mapM (tableBodyToHtml opts) tbodies
   foot' <- tableFootToHtml opts tfoot
   let (ident,classes,kvs) = attr
-  -- When widths of columns are < 100%, we need to set width for the whole
-  -- table, or some browsers give us skinny columns with lots of space
-  -- between:
-  let colWidth = \case
-        ColWidth d -> d
-        ColWidthDefault -> 0
-  let totalWidth = sum . map (colWidth . snd) $ colspecs
+  -- When all column widths are specified and add up to less than 100%,
+  -- set the width of the whole table to avoid skinny columns with lots
+  -- of space between them in some browsers.
+  let widths = map snd colspecs
+      totalWidth = sum [w | ColWidth w <- widths]
   let attr' = case lookup "style" kvs of
-                Nothing | totalWidth < 1 && totalWidth > 0
+                Nothing | ColWidthDefault `notElem` widths
+                        , totalWidth < 1 && totalWidth > 0
                   -> (ident,classes, ("style","width:" <>
                          T.pack (show (truncate (totalWidth * 100) :: Int))
                          <> "%;"):kvs)
