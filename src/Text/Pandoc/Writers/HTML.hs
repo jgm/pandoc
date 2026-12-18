@@ -103,6 +103,11 @@ data WriterState = WriterState
     , stCsl          :: Bool    -- ^ Has CSL references
     , stCslEntrySpacing :: Maybe Int  -- ^ CSL entry spacing
     , stBlockLevel   :: Int     -- ^ Current block depth, excluding section divs
+    , stWrapperAttr  :: Maybe Attr -- ^ Attributes from a "wrapper" div,
+                                   -- to be added to the block it wraps.
+                                   -- Visible only while rendering that
+                                   -- block, not its children; see
+                                   -- 'takeWrapperAttr'.
     }
 
 defaultWriterState :: WriterState
@@ -120,7 +125,8 @@ defaultWriterState = WriterState {stNotes= [],
                                   stCodeBlockNum = 0,
                                   stCsl = False,
                                   stCslEntrySpacing = Nothing,
-                                  stBlockLevel = 0}
+                                  stBlockLevel = 0,
+                                  stWrapperAttr = Nothing}
 
 -- Helpers to render HTML with the appropriate function.
 
@@ -502,31 +508,36 @@ prefixedId opts s =
     "" -> mempty
     _  -> A.id $ toValue $ writerIdentifierPrefix opts <> s
 
+-- | Render a list element with the given attributes, which are
+-- combined with any attributes from a wrapper div.
 toList :: PandocMonad m
        => (Html -> Html)
        -> WriterOptions
+       -> Attr
        -> [Html]
        -> StateT WriterState m Html
-toList listop opts items = do
+toList listop opts (ident, classes, kvs) items = do
     slideVariant <- gets stSlideVariant
-    return $
-      if writerIncremental opts
-         then if slideVariant /= RevealJsSlides
-                 then  listop (mconcat items) ! A.class_ "incremental"
-                 else listop $ mconcat $ map (! A.class_ "fragment") items
-         else listop $ mconcat items
+    let incremental = writerIncremental opts
+    let classes' = classes ++
+                   ["incremental" | incremental, slideVariant /= RevealJsSlides]
+    let items' = if incremental && slideVariant == RevealJsSlides
+                    then map (! A.class_ "fragment") items
+                    else items
+    attr <- addWrapperAttr (ident, classes', kvs)
+    addAttrs opts attr $ listop $ mconcat items'
 
 unordList :: PandocMonad m
-          => WriterOptions -> [Html] -> StateT WriterState m Html
-unordList opts = toList H.ul opts . toListItems
+          => WriterOptions -> Attr -> [Html] -> StateT WriterState m Html
+unordList opts attr = toList H.ul opts attr . toListItems
 
 ordList :: PandocMonad m
-        => WriterOptions -> [Html] -> StateT WriterState m Html
-ordList opts = toList H.ol opts . toListItems
+        => WriterOptions -> Attr -> [Html] -> StateT WriterState m Html
+ordList opts attr = toList H.ol opts attr . toListItems
 
 defList :: PandocMonad m
-        => WriterOptions -> [Html] -> StateT WriterState m Html
-defList opts items = toList H.dl opts (items ++ [nl])
+        => WriterOptions -> Attr -> [Html] -> StateT WriterState m Html
+defList opts attr items = toList H.dl opts attr (items ++ [nl])
 
 listItemToHtml :: PandocMonad m
                => WriterOptions -> [Block] -> StateT WriterState m Html
@@ -746,6 +757,37 @@ addAttrs :: PandocMonad m
          => WriterOptions -> Attr -> Html -> StateT WriterState m Html
 addAttrs opts attr h = L.foldl' (!) h <$> attrsToHtml opts attr
 
+-- | Retrieve and clear the attributes of a wrapper div around the
+-- block being rendered (see #12249).  Block types that add attributes
+-- of their own should use this (via 'addWrapperAttr') to avoid emitting
+-- duplicate attributes. Wrapper attributes that are not taken are added
+-- to the rendered block by the wrapper div.
+takeWrapperAttr :: PandocMonad m => StateT WriterState m (Maybe Attr)
+takeWrapperAttr = do
+  mbattr <- gets stWrapperAttr
+  modify $ \st -> st{ stWrapperAttr = Nothing }
+  return mbattr
+
+-- | Combine an attribute with any attributes from a wrapper div.
+-- Classes are concatenated and styles are combined; other duplicate
+-- keys will be dropped with a warning by 'attrsToHtml'.
+addWrapperAttr :: PandocMonad m => Attr -> StateT WriterState m Attr
+addWrapperAttr attr@(ident, classes, kvs) = do
+  mbattr <- takeWrapperAttr
+  return $ case mbattr of
+    Nothing -> attr
+    Just (ident', classes', kvs') ->
+      ( if T.null ident then ident' else ident
+      , classes ++ classes'
+      , case (lookup "style" kvs, lookup "style" kvs') of
+          (Just s1, Just s2) ->
+            [(k, if k == "style" then joinStyles s1 s2 else v) | (k,v) <- kvs]
+              ++ [(k,v) | (k,v) <- kvs', k /= "style"]
+          _ -> kvs ++ kvs' )
+ where
+  joinStyles s1 s2 = T.dropWhileEnd (\c -> c == ';' || isSpace c) s1
+                       <> "; " <> s2
+
 toAttrs :: PandocMonad m
         => [(Text, Text)] -> StateT WriterState m [Attribute]
 toAttrs kvs = do
@@ -935,8 +977,14 @@ blockToHtmlInner opts (Div (ident, "section":dclasses, dkvs)
 blockToHtmlInner opts (Div (ident, classes, kvs) [b])
   | Just "1" <- lookup "wrapper" kvs
     -- unwrap "wrapper" div, putting attr on child
-  = blockToHtmlInner opts b >>=
-      addAttrs opts (ident, classes, [(k,v) | (k,v) <- kvs, k /= "wrapper"])
+  = do
+    -- combine with attributes of an enclosing wrapper, if any
+    attr <- addWrapperAttr
+              (ident, classes, [(k,v) | (k,v) <- kvs, k /= "wrapper"])
+    modify $ \st -> st{ stWrapperAttr = Just attr }
+    h <- blockToHtmlInner opts b
+    -- add any attributes the child didn't take itself
+    takeWrapperAttr >>= maybe (return h) (\a -> addAttrs opts a h)
 blockToHtmlInner opts (Div attr@(ident, classes, kvs') bs) = do
   html5 <- gets stHtml5
   slideVariant <- gets stSlideVariant
@@ -1113,31 +1161,28 @@ blockToHtmlInner opts (Header level (ident,classes,kvs) lst) = do
               _ -> H.p  contents'
 blockToHtmlInner opts (BulletList lst) = do
   contents <- mapM (listItemToHtml opts) lst
-  (if isJust (mapM toTaskListItem lst) then (! A.class_ "task-list") else id) <$>
-    unordList opts contents
+  unordList opts ("", ["task-list" | isJust (mapM toTaskListItem lst)], [])
+    contents
 blockToHtmlInner opts (OrderedList (startnum, numstyle, _) lst) = do
   contents <- mapM (listItemToHtml opts) lst
   html5 <- gets stHtml5
   let numstyle' = case numstyle of
                        Example -> "decimal"
                        _       -> camelCaseToHyphenated $ tshow numstyle
-  let attribs = [A.start $ toValue startnum | startnum /= 1] ++
-                [A.class_ "example" | numstyle == Example] ++
-                (if numstyle /= DefaultStyle
-                   then if html5
-                           then [A.type_ $
-                                 case numstyle of
-                                      Decimal    -> "1"
-                                      LowerAlpha -> "a"
-                                      UpperAlpha -> "A"
-                                      LowerRoman -> "i"
-                                      UpperRoman -> "I"
-                                      _          -> "1"]
-                           else [A.style $ toValue $ "list-style-type: " <>
-                                   numstyle']
-                   else [])
-  l <- ordList opts contents
-  return $ L.foldl' (!) l attribs
+  let kvs = [("start", tshow startnum) | startnum /= 1] ++
+            (if numstyle /= DefaultStyle
+               then if html5
+                       then [("type",
+                              case numstyle of
+                                   Decimal    -> "1"
+                                   LowerAlpha -> "a"
+                                   UpperAlpha -> "A"
+                                   LowerRoman -> "i"
+                                   UpperRoman -> "I"
+                                   _          -> "1")]
+                       else [("style", "list-style-type: " <> numstyle')]
+               else [])
+  ordList opts ("", ["example" | numstyle == Example], kvs) contents
 blockToHtmlInner opts (DefinitionList lst) = do
   contents <- mapM (\(term, defs) ->
                   do term' <- liftM H.dt $ inlineListToHtml opts term
@@ -1145,7 +1190,7 @@ blockToHtmlInner opts (DefinitionList lst) = do
                                     blockListToHtml opts) defs
                      return $ mconcat $ nl : term' : nl :
                                         intersperse (nl) defs') lst
-  defList opts contents
+  defList opts nullAttr contents
 blockToHtmlInner opts (Table attr caption colspecs thead tbody tfoot) =
   tableToHtml opts (Ann.toTable attr caption colspecs thead tbody tfoot)
 blockToHtmlInner opts (Figure attrs (Caption _ captBody)  body) = do
@@ -1190,7 +1235,14 @@ blockToHtml opts block = do
   let increaseLevel = not isSection
   when increaseLevel $
     modify (\st -> st{ stBlockLevel = stBlockLevel st + 1 })
+  -- Wrapper attributes apply only to the wrapped block itself,
+  -- which is rendered with blockToHtmlInner, not to blocks nested
+  -- inside it, which are rendered by this function. So we hide them
+  -- here and restore them afterwards.
+  wrapperAttr <- gets stWrapperAttr
+  modify (\st -> st{ stWrapperAttr = Nothing })
   doc <- blockToHtmlInner opts block
+  modify (\st -> st{ stWrapperAttr = wrapperAttr })
   st <- get
   let emitNotes =
         writerReferenceLocation opts == EndOfBlock && stBlockLevel st == 1
