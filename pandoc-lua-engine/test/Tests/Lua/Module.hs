@@ -35,6 +35,8 @@ tests =
                   ("lua" </> "module" </> "pandoc-mediabag.lua")
   , testPandocLua "pandoc.path"
                   ("lua" </> "module" </> "pandoc-path.lua")
+  , testPandocLua "pandoc.scaffolding"
+                  ("lua" </> "module" </> "pandoc-scaffolding.lua")
   , testPandocLua "pandoc.structure"
                   ("lua" </> "module" </> "pandoc-structure.lua")
   , testPandocLua "pandoc.template"
