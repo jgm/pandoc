@@ -90,7 +90,8 @@ data WriterEnv = WriterEnv
   , envChangesAuthor  :: Text
   , envChangesDate    :: Text
   , envPrintWidth     :: Integer  -- in points
-  , envLang           :: Maybe Text
+  , envCellWidth      :: Maybe Integer  -- in points, if in a fixed-width cell
+  , envLang          :: Maybe Text
   , envSectPr         :: Maybe Element
   }
 
@@ -106,6 +107,7 @@ defaultWriterEnv = WriterEnv
   , envChangesAuthor  = "unknown"
   , envChangesDate    = "1969-12-31T19:00:00Z"
   , envPrintWidth     = 1
+  , envCellWidth      = Nothing
   , envLang           = Nothing
   , envSectPr         = Nothing
   }

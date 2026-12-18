@@ -637,10 +637,12 @@ blockToOpenXML' opts (Figure (ident, _, _) (Caption _ longcapt) body) = do
   let simpleImage x = do
         imgXML <- inlineToOpenXML opts x
         pure $ Elem (mknode "w:p" [] (map Elem paraProps ++ imgXML))
-  contentsNode <- case body of
-    [Plain [img@Image {}]] -> simpleImage img
-    [Para  [img@Image {}]] -> simpleImage img
-    _                      -> toFigureTable opts body
+  contentsNodes <- case body of
+    [Plain [img@Image {}]] -> (:[]) <$> simpleImage img
+    [Para  [img@Image {}]] -> (:[]) <$> simpleImage img
+    -- no need to wrap a single table in a figure table (#12253)
+    [tbl@Table {}]         -> blockToOpenXML opts tbl
+    _                      -> (:[]) <$> toFigureTable opts body
   -- Caption
   let imageCaption = withParaPropM (pStyleM "Image Caption")
                    . blocksToOpenXML opts
@@ -662,17 +664,19 @@ blockToOpenXML' opts (Figure (ident, _, _) (Caption _ longcapt) body) = do
     _               -> imageCaption longcapt
   wrapBookmark ident $
     case writerFigureCaptionPosition opts of
-      CaptionBelow -> contentsNode : captionNode
-      CaptionAbove -> captionNode ++ [contentsNode]
+      CaptionBelow -> contentsNodes ++ captionNode
+      CaptionAbove -> captionNode ++ contentsNodes
 
 toFigureTable :: PandocMonad m
               => WriterOptions -> [Block] -> WS m Content
 toFigureTable opts blks = do
   modify $ \s -> s { stInTable = True }
   let ncols = length blks
-  let textwidth = 7920  -- 5.5 in in twips       (1 twip == 1/20 pt)
+  -- available width in twips (1 twip == 1/20 pt)
+  textwidth <- (* 20) <$> asks (\e -> fromMaybe (envPrintWidth e)
+                                                (envCellWidth e))
   let cellfrac = 1 / fromIntegral ncols
-  let colwidth = tshow @Integer $ floor (textwidth * cellfrac) -- twips
+  let colwidth = tshow @Integer $ floor (fromIntegral textwidth * cellfrac)
   let gridCols = replicate ncols $ mknode "w:gridCol" [("w:w", colwidth)] ()
   let scaleImage = \case
         Image attr@(ident, classes, attribs) alt tgt ->
@@ -691,7 +695,7 @@ toFigureTable opts blks = do
         x -> x
   let blockToCell = Table.OOXMLCell nullAttr AlignCenter 1 1 . (:[])
                   . walk scaleImage
-  tblBody <- Table.rowToOpenXML (blocksToOpenXML opts) .
+  tblBody <- Table.rowToOpenXML (blocksToOpenXML opts) [] .
              Table.OOXMLRow Table.BodyRow nullAttr $
              map blockToCell blks
   let tbl = mknode "w:tbl" []
@@ -1142,6 +1146,8 @@ inlineToOpenXML' opts (Link _ txt (src,title)) = do
              contents ]
 inlineToOpenXML' opts (Image attr@(imgident, _, _) alt (src, title)) = do
   pageWidth <- asks envPrintWidth
+  -- in a cell with fixed width, don't exceed the cell width
+  maxWidth <- asks (fromMaybe pageWidth . envCellWidth)
   imgs <- gets stImages
   let
     stImage = M.lookup (T.unpack src) imgs
@@ -1186,7 +1192,7 @@ inlineToOpenXML' opts (Image attr@(imgident, _, _) alt (src, title)) = do
                (either (const def) id (imageSize opts img))
         -- 12700 emu = 1 pt
         pageWidthPt = fromIntegral pageWidth
-        pageWidthEmu = pageWidth * 12700
+        maxWidthEmu = maxWidth * 12700
         (xpt', ypt') =
           case (dimension Width attr, dimension Height attr) of
                  (Just (Percent a), Just (Percent b))
@@ -1201,7 +1207,7 @@ inlineToOpenXML' opts (Image attr@(imgident, _, _) alt (src, title)) = do
                        (b / 100.0) * pageWidthPt)
                  (_, _) -> (xpt, ypt)
         (xemu,yemu) = fitToPage (xpt' * 12700,
-                                 ypt' * 12700) pageWidthEmu
+                                 ypt' * 12700) maxWidthEmu
         cNvPicPr = mknode "pic:cNvPicPr" [] $
                          mknode "a:picLocks" [("noChangeArrowheads","1")
                                              ,("noChangeAspect","1")] ()

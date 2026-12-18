@@ -46,7 +46,7 @@ import Text.Pandoc.Writers.Docx.Types
       tblStyleM,
       withParaProp,
       withParaPropM )
-import Control.Monad.Reader (asks)
+import Control.Monad.Reader (asks, local)
 import Text.Pandoc.Shared ( tshow, stringify )
 import Text.Pandoc.Options (WriterOptions(..), isEnabled, CaptionPosition(..))
 import Text.Pandoc.Extensions (Extension(Ext_native_numbering))
@@ -95,9 +95,14 @@ tableToOpenXML opts blocksToOpenXML gridTable = do
   -- We set "in table" after processing the caption, because we don't
   -- want the "Table Caption" style to be overwritten with "Compact".
   modify $ \s -> s { stInTable = True }
-  head' <- cellGridToOpenXML blocksToOpenXML HeadRow aligns thead
-  bodies <- mapM (cellGridToOpenXML blocksToOpenXML BodyRow aligns) tbodies
-  foot' <- cellGridToOpenXML blocksToOpenXML FootRow aligns tfoot
+  -- available width in twips (1 twip == 1/20 pt)
+  textwidth <- (* 20) <$> asks (\e -> fromMaybe (envPrintWidth e)
+                                                (envCellWidth e))
+  let (gridCols, tblWattr, colWidths) = tableLayout textwidth (elems colspecs)
+  let cellGrid = cellGridToOpenXML blocksToOpenXML colWidths
+  head' <- cellGrid HeadRow aligns thead
+  bodies <- mapM (cellGrid BodyRow aligns) tbodies
+  foot' <- cellGrid FootRow aligns tfoot
 
   let hasHeader = not . null . indices . partRowAttrs $ thead
   let hasFooter = not . null . indices . partRowAttrs $ tfoot
@@ -109,7 +114,6 @@ tableToOpenXML opts blocksToOpenXML gridTable = do
   -- 0×0200  Do not apply row banding conditional formatting
   -- 0×0400  Do not apply column banding conditional formattin
   let tblLookVal = if hasHeader then (0x20 :: Int) else 0
-  let (gridCols, tblWattr) = tableLayout (elems colspecs)
   listLevel <- asks envListLevel
   let tblStyle =  fromMaybe "Table" (lookup "custom-style" tableAttr)
   sty' <- tblStyleM (fromString $ T.unpack tblStyle)
@@ -168,10 +172,13 @@ alignmentToString = \case
   AlignCenter  -> "center"
   AlignDefault -> ""
 
-tableLayout :: [ColSpec] -> ([Element], [(Text, Text)])
-tableLayout specs =
+-- | Returns grid columns, table width attributes, and (for tables
+-- with fixed column widths) the column widths in twips.
+tableLayout :: Integer  -- ^ text width in twips
+            -> [ColSpec]
+            -> ([Element], [(Text, Text)], [Integer])
+tableLayout textwidth specs =
   let
-    textwidth = 7920  -- 5.5 in in twips       (1 twip == 1/20 pt)
     fullrow   = 5000  -- 100% specified in pct (1 pct  == 1/50th of a percent)
     ncols = length specs
     getWidth = \case
@@ -179,27 +186,32 @@ tableLayout specs =
       _          -> 0
     widths = map (getWidth . snd) specs
     rowwidth  = round (fullrow * sum widths) :: Int
-    widthToTwips w = floor (textwidth * w)   :: Int
+    widthToTwips :: Double -> Integer
+    widthToTwips w = floor (fromIntegral textwidth * w)
     mkGridCol w = mknode "w:gridCol" [("w:w", tshow (widthToTwips w))] ()
     -- A "mixed" table with both default and given widths is treated as
     -- a table with all default widths.
   in if any (== 0) widths
      then ( replicate ncols $ mkGridCol (1.0 / fromIntegral ncols)
-          , [ ("w:type", "auto"), ("w:w", "0")])
+          , [ ("w:type", "auto"), ("w:w", "0")]
+          , [] )
      else ( map mkGridCol widths
-          , [ ("w:type", "pct"), ("w:w", tshow rowwidth) ])
+          , [ ("w:type", "pct"), ("w:w", tshow rowwidth) ]
+          , map widthToTwips widths )
 
 cellGridToOpenXML :: PandocMonad m
                   => ([Block] -> WS m [Content])
+                  -> [Integer]
                   -> RowType
                   -> [Alignment]
                   -> Part
                   -> WS m [Element]
-cellGridToOpenXML blocksToOpenXML rowType aligns part@(Part _ cellArray _) =
+cellGridToOpenXML blocksToOpenXML colWidths rowType aligns
+                  part@(Part _ cellArray _) =
   if null (elems cellArray)
   then return mempty
   else partToRows rowType aligns part >>=
-       fmap catMaybes . mapM (rowToOpenXML blocksToOpenXML)
+       fmap catMaybes . mapM (rowToOpenXML blocksToOpenXML colWidths)
 
 data OOXMLCell
   = OOXMLCell Attr Alignment RowSpan ColSpan [Block]
@@ -235,14 +247,33 @@ partToRows rowType aligns part = do
         return $ OOXMLRow rowType attr . mconcat $ cs
   mapM mkRow $ assocs (partRowAttrs part)
 
+-- | Convert a row. The second parameter gives the widths of the
+-- columns in twips, if the table has fixed column widths; otherwise
+-- it should be empty.
 rowToOpenXML :: PandocMonad m
              => ([Block] -> WS m [Content])
+             -> [Integer]
              -> OOXMLRow
              -> WS m (Maybe Element)
-rowToOpenXML blocksToOpenXML (OOXMLRow rowType _attr cells)
+rowToOpenXML blocksToOpenXML colWidths (OOXMLRow rowType _attr cells)
   | null cells = return Nothing
   | otherwise = do
-    xmlcells <- mapM (ooxmlCellToOpenXML blocksToOpenXML) cells
+    let cellSpan = \case
+          OOXMLCellMerge (ColSpan n) -> n
+          OOXMLCell _ _ _ (ColSpan n) _ -> n
+    let startCols = scanl (+) 0 (map cellSpan cells)
+    -- Usable width of a cell in points: subtract default cell margins
+    -- (108 twips on each side).
+    let cellWidth startCol cell =
+          case take (cellSpan cell) (drop startCol colWidths) of
+            [] -> id  -- unknown width: keep any width from enclosing cell
+            ws -> \e -> e{ envCellWidth =
+                             Just $ max 1 ((sum ws - 216) `quot` 20) }
+    xmlcells <- zipWithM
+      (\startCol cell ->
+         local (cellWidth startCol cell) $
+           ooxmlCellToOpenXML blocksToOpenXML cell)
+      startCols cells
     let addTrPr = case rowType of
           HeadRow -> (mknode "w:trPr" []
                       [mknode "w:tblHeader" [("w:val", "on")] ()] :)
