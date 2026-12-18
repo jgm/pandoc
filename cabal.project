@@ -104,3 +104,8 @@ source-repository-package
   type: git
   location: https://github.com/jgm/typst-hs.git
   tag: f0c4dc9bc890178ed2dbab31bce372927b378062
+
+source-repository-package
+  type: git
+  location: https://github.com/jgm/texmath.git
+  tag: 347d25da65abf33462045a6b9e158542092ba71f
