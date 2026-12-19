@@ -137,8 +137,15 @@ extractMain bs =
 -- the cells and tags would be promoted too, making GC much more
 -- expensive.
 forceTags :: [Tag Text] -> [Tag Text]
-forceTags ts = foldr (\t r -> forceTag t `seq` r) () ts `seq` ts
+forceTags ts = go ts `seq` ts
  where
+  -- Each tag must be evaluated before the rest of the list, so that
+  -- tagsoup's intermediate data can be freed as we go.  (With
+  -- @foldr (\t r -> forceTag t `seq` r)@, GHC may evaluate the rest
+  -- of the list first, since 'seq' doesn't fix the order; some
+  -- optimizations of the reader made it do so.)
+  go [] = ()
+  go (t:rest) = case forceTag t of () -> go rest
   forceTag t = case t of
     TagOpen n as   -> n `seq` foldr (\(k, v) r -> k `seq` v `seq` r) () as
     TagClose n     -> n `seq` ()
