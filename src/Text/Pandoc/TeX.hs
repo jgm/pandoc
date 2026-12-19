@@ -25,7 +25,8 @@ import Text.Pandoc.Sources
 import Data.List (groupBy)
 
 data TokType = CtrlSeq Text | Spaces | Newline | Symbol | Word | Comment |
-               Esc1    | Esc2   | Arg Int  | DeferredArg Int
+               Esc1    | Esc2   | Arg Int  | DeferredArg Int |
+               IncludeEnd [Text] -- ^ internal end-of-include marker
      deriving (Eq, Ord, Show)
 
 data Tok = Tok SourcePos TokType Text
