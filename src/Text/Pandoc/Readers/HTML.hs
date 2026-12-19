@@ -151,23 +151,32 @@ stripPrefix (TagOpen s as) = TagOpen (T.takeWhileEnd (/=':') s) as
 stripPrefix (TagClose s)   = TagClose (T.takeWhileEnd (/=':') s)
 stripPrefix x = x
 
+-- A pure walk, since a monadic walk in the parser monad is costly
+-- for large documents.
 replaceNotes :: PandocMonad m => [Block] -> TagParser m [Block]
 replaceNotes bs = do
-  notes <- noteTable <$> getState
-  walkM (replaceNotes' notes) bs
+  st <- getState
+  let notes = noteTable st
+  let refPos = noteRefPos st
+  let missingRef (RawInline (Format "noteref") ref)
+        | ref `M.notMember` notes = [ref]
+      missingRef _ = []
+  -- eNoteref records the position of every note reference, so if
+  -- none was recorded, there is nothing to replace:
+  if M.null refPos
+     then return bs
+     else do
+       unless (M.null (refPos `M.difference` notes)) $
+         for_ (query missingRef bs) $ \ref -> do
+           -- the current position is at the end of the document by now:
+           pos <- maybe getPosition pure $ M.lookup ref refPos
+           logMessage $ ReferenceNotFound ref pos
+       return $ walk (replaceNote notes) bs
 
-replaceNotes' :: PandocMonad m
-              => M.Map Text Blocks -> Inline -> TagParser m Inline
-replaceNotes' noteTbl (RawInline (Format "noteref") ref) =
-  maybe warnNotFound (pure . Note . B.toList) $ M.lookup ref noteTbl
- where
-  warnNotFound = do
-    -- use the position of the noteref, if we recorded one; the
-    -- current position is at the end of the document by now:
-    pos <- M.lookup ref . noteRefPos <$> getState >>= maybe getPosition pure
-    logMessage $ ReferenceNotFound ref pos
-    pure (Note [])
-replaceNotes' _ x = pure x
+replaceNote :: M.Map Text Blocks -> Inline -> Inline
+replaceNote noteTbl (RawInline (Format "noteref") ref) =
+  Note $ maybe [] B.toList $ M.lookup ref noteTbl
+replaceNote _ x = x
 
 setInChapter :: PandocMonad m => HTMLParser m s a -> HTMLParser m s a
 setInChapter = local (\s -> s {inChapter = True})
