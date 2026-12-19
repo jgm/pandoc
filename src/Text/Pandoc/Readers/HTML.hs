@@ -806,7 +806,7 @@ pSelfClosing f g = do
   return open
 
 pQ :: PandocMonad m => TagParser m Inlines
-pQ = do
+pQ = try $ do
   TagOpen _ attrs <- pSatisfy $ tagOpenLit "q" (const True)
   case lookup "cite" attrs of
     Just url -> do
@@ -839,7 +839,7 @@ pSubscript :: PandocMonad m => TagParser m Inlines
 pSubscript = pInlinesInTags "sub" B.subscript
 
 pSpanLike :: PandocMonad m => Text -> TagParser m Inlines
-pSpanLike tagName = do
+pSpanLike tagName = try $ do
   TagOpen _ attrs <- pSatisfy $ tagOpenLit tagName (const True)
   let (ids, cs, kvs) = toAttr attrs
   content <- mconcat <$> manyTill inline (pCloses tagName <|> eof)
