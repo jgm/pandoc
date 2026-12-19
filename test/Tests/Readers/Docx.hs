@@ -492,6 +492,14 @@ tests = [ testGroup "document"
             "docx/track_changes_paragraph_mark_in_note.docx"
             "docx/track_changes_paragraph_mark_in_note_reject.native"
           , testCompareWithOpts def{readerTrackChanges=AcceptChanges}
+            "joining paragraphs adds no space (accept)"
+            "docx/track_changes_paragraph_mark_join.docx"
+            "docx/track_changes_paragraph_mark_join_accept.native"
+          , testCompareWithOpts def{readerTrackChanges=RejectChanges}
+            "joining paragraphs adds no space (reject)"
+            "docx/track_changes_paragraph_mark_join.docx"
+            "docx/track_changes_paragraph_mark_join_reject.native"
+          , testCompareWithOpts def{readerTrackChanges=AcceptChanges}
             "comments (accept -- no comments)"
             "docx/comments.docx"
             "docx/comments_no_comments.native"

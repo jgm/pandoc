@@ -392,7 +392,7 @@ notePartsToBlocks bps = do
   outerPrevPara <- gets docxPrevPara
   modify $ \s -> s { docxPrevPara = mempty }
   blks <- smushBlocks <$> mapM bodyPartToBlocks bps
-  leftover <- gets docxPrevPara
+  leftover <- gets (trimSps . docxPrevPara)
   modify $ \s -> s { docxPrevPara = outerPrevPara }
   return $ if null leftover then blks else blks <> para leftover
 
@@ -892,19 +892,24 @@ paragraphToBlocks pPr parparts = do
               T.concat $
               map parPartToText parparts
         | otherwise = do
-          ils <- trimSps . smushInlines <$> mapM parPartToInlines parparts
+          ils <- smushInlines <$> mapM parPartToInlines parparts
           prevParaIls <- gets docxPrevPara
           dropIls <- gets docxDropCap
-          let ils' = dropIls <> ils
+          let ils' = if null dropIls
+                        then ils
+                        else dropIls <> trimSps ils
           let (paraOrPlain, pPr')
                 | hasStylesInheritedFrom ["Compact"] pPr = (plain, removeStyleNamed "Compact" pPr)
                 | otherwise = (para, pPr)
           if dropCap pPr'
-            then do modify $ \s -> s { docxDropCap = ils' }
+            then do modify $ \s -> s { docxDropCap = trimSps ils' }
                     return mempty
             else do modify $ \s -> s { docxDropCap = mempty }
-                    let ils'' = (if null prevParaIls then mempty
-                                else prevParaIls <> space) <> ils'
+                    -- Join the text held back from paragraphs whose mark
+                    -- was removed as it is, and trim only the result:
+                    -- spaces at the join are kept, but none are added.
+                    let joined = prevParaIls <> ils'
+                        ils'' = trimSps joined
                         handleInsertion = do
                           modify $ \s -> s {docxPrevPara = mempty}
                           transform <- paragraphStyleToTransform pPr'
@@ -916,7 +921,7 @@ paragraphToBlocks pPr parparts = do
                         (Just (TrackedChange Insertion _), AcceptChanges) ->
                             handleInsertion
                         (Just (TrackedChange Insertion _), RejectChanges) -> do
-                            modify $ \s -> s {docxPrevPara = ils''}
+                            modify $ \s -> s {docxPrevPara = joined}
                             return mempty
                         (Just (TrackedChange Insertion (ChangeInfo _ cAuthor cDate))
                          , AllChanges) -> do
@@ -926,7 +931,7 @@ paragraphToBlocks pPr parparts = do
                             return $ transform $
                               paraOrPlain $ ils'' <> insertMark
                         (Just (TrackedChange Deletion _), AcceptChanges) -> do
-                            modify $ \s -> s {docxPrevPara = ils''}
+                            modify $ \s -> s {docxPrevPara = joined}
                             return mempty
                         (Just (TrackedChange Deletion _), RejectChanges) ->
                             handleInsertion
