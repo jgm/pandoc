@@ -197,6 +197,7 @@ pBody = pDocumentElement "body"
 -- | Parses an @html@ or @body@ element.  Unlike 'pInTags', this
 -- doesn't use 'try', which would keep all the tags of the document
 -- alive (for backtracking) until the element has been parsed.
+-- Backtracking isn't needed, since 'block' doesn't fail on any tag.
 pDocumentElement :: PandocMonad m => Text -> TagParser m Blocks
 pDocumentElement name = do
   TagOpen _ attr <- pSatisfy (matchTagOpen name [])
@@ -547,11 +548,13 @@ isDivLike "aside"   = True
 isDivLike _         = False
 
 pDiv :: PandocMonad m => TagParser m Blocks
-pDiv = try $ do
+pDiv = do
   guardEnabled Ext_native_divs
-  TagOpen tag attr' <- lookAhead $ pSatisfy $ tagOpen isDivLike (const True)
+  TagOpen tag attr' <- pSatisfy $ tagOpen isDivLike (const True)
   let (ident, classes, kvs) = toAttr attr'
-  contents <- pInTags tag block
+  -- no 'try' here, since a div may contain the whole document
+  -- (see 'pDocumentElement'):
+  contents <- mconcat <$> manyTill block (pCloses tag <|> eof)
   let contents' = case B.unMany contents of
                     Header lev (hident,hclasses,hkvs) ils Seq.:<| rest
                         | hident == ident ->
