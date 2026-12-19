@@ -189,18 +189,20 @@ setInListItem :: PandocMonad m => HTMLParser m s a -> HTMLParser m s a
 setInListItem = local (\s -> s {inListItem = True})
 
 pHtml :: PandocMonad m => TagParser m Blocks
-pHtml = do
-  (TagOpen "html" attr) <- lookAhead pAny
-  for_ (lookup "lang" attr <|> lookup "xml:lang" attr) $
-    updateState . B.setMeta "lang" . B.text
-  pInTags "html" block
+pHtml = pDocumentElement "html"
 
 pBody :: PandocMonad m => TagParser m Blocks
-pBody = do
-  (TagOpen "body" attr) <- lookAhead pAny
+pBody = pDocumentElement "body"
+
+-- | Parses an @html@ or @body@ element.  Unlike 'pInTags', this
+-- doesn't use 'try', which would keep all the tags of the document
+-- alive (for backtracking) until the element has been parsed.
+pDocumentElement :: PandocMonad m => Text -> TagParser m Blocks
+pDocumentElement name = do
+  TagOpen _ attr <- pSatisfy (matchTagOpen name [])
   for_ (lookup "lang" attr <|> lookup "xml:lang" attr) $
     updateState . B.setMeta "lang" . B.text
-  pInTags "body" block
+  mconcat <$> manyTill block (pCloses name <|> eof)
 
 pHead :: PandocMonad m => TagParser m Blocks
 pHead = pInTags "head" $ pTitle <|> pMetaTag <|> pBaseTag <|> (mempty <$ pAny)
