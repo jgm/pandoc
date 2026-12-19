@@ -39,6 +39,7 @@ import Text.Pandoc.Builder (fromList, setMeta)
 import Text.Pandoc.Writers.Shared (ensureValidXmlIdentifiers)
 import Data.Tree (Tree(..))
 import Text.Pandoc.Class (PandocMonad, report)
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Text.Pandoc.Data (readDataFile)
 import qualified Text.Pandoc.Class.PandocMonad as P
 import Data.Time
@@ -435,6 +436,7 @@ writeEPUB2 :: PandocMonad m
           -> Pandoc         -- ^ Document to convert
           -> m B.ByteString
 writeEPUB2 = writeEPUB EPUB2
+{-# SPECIALIZE writeEPUB2 :: WriterOptions -> Pandoc -> PandocIO B.ByteString #-}
 
 -- | Produce an EPUB3 file from a Pandoc document.
 writeEPUB3 :: PandocMonad m
@@ -442,6 +444,7 @@ writeEPUB3 :: PandocMonad m
           -> Pandoc         -- ^ Document to convert
           -> m B.ByteString
 writeEPUB3 = writeEPUB EPUB3
+{-# SPECIALIZE writeEPUB3 :: WriterOptions -> Pandoc -> PandocIO B.ByteString #-}
 
 -- | Produce an EPUB file from a Pandoc document.
 writeEPUB :: PandocMonad m
@@ -792,21 +795,21 @@ createChapterEntries :: PandocMonad m =>
                             WriterOptions
                             -> Context Text
                             -> (Bool -> Context Text)
-                            -> (WriterOptions -> Pandoc -> StateT EPUBState m B8.ByteString)
+                            -> (WriterOptions -> Pandoc -> m B8.ByteString)
                             -> [Chunk]
                             -> StateT EPUBState m [Entry]
 createChapterEntries opts' vars cssvars writeHtml chapters = do
   -- Create an entry from the chapter with the provided number.
   -- chapToEntry :: Int -> Chapter -> StateT EPUBState m Entry
   let chapToEntry num chunk =
-        mkEntry ("text/" ++ chunkPath chunk) =<<
+        mkEntry ("text/" ++ chunkPath chunk) =<< lift (
         -- Combine all provided options
         writeHtml opts'{ writerVariables =
                             Context (OM.fromList
                                      [("body-type", toVal' bodyType),
                                       ("pagetitle", toVal' $
                                            showChapter num)])
-                            <> cssvars True <> vars } pdoc
+                            <> cssvars True <> vars } pdoc)
          where bs = chunkContents chunk
                meta' = setMeta "title" (fromList
                          (walk removeNote

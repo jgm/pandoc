@@ -201,6 +201,8 @@ writeHtmlStringForEPUB version o = writeHtmlString'
                       o{ writerWrapText = WrapNone }
    -- we don't use ensureValidXmlIdentifiers here because we
    -- do that in the EPUB writer
+{-# SPECIALIZE writeHtmlStringForEPUB :: EPUBVersion -> WriterOptions -> Pandoc
+                                      -> PandocIO Text #-}
 
 -- | Convert Pandoc document to Reveal JS HTML slide show.
 writeRevealJs :: PandocMonad m
