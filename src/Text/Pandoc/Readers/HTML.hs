@@ -128,11 +128,16 @@ extractMain bs =
      | Just "main" <- lookup "role" kvs = [b]
    getMain _ = []
 
--- | Evaluate each tag's fields as the parser reaches it. tagsoup builds
--- them lazily from its own intermediate data, which would otherwise stay
--- alive until the whole document has been converted.
+-- | Evaluate the list of tags, and each tag's fields, before parsing.
+-- tagsoup builds the fields lazily from its own intermediate data,
+-- which would otherwise stay alive until the whole document has been
+-- converted.  And if the list were evaluated as the parser consumes
+-- it, each of its cells would be created after the one before it had
+-- been promoted to the old generation of the garbage collector, so
+-- the cells and tags would be promoted too, making GC much more
+-- expensive.
 forceTags :: [Tag Text] -> [Tag Text]
-forceTags = foldr (\t ts -> forceTag t `seq` (t : ts)) []
+forceTags ts = foldr (\t r -> forceTag t `seq` r) () ts `seq` ts
  where
   forceTag t = case t of
     TagOpen n as   -> n `seq` foldr (\(k, v) r -> k `seq` v `seq` r) () as
