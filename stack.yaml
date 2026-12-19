@@ -9,6 +9,8 @@ packages:
 - 'pandoc-lua-engine'
 - 'pandoc-server'
 extra-deps:
+- git: https://github.com/jgm/unicode-collation.git
+  commit: 628682bbefc0d6e67453e296383f7f4e6865c12c
 - insert-ordered-containers-0.4
 - hslua-2.5.0
 - hslua-module-doclayout-1.2.1.1

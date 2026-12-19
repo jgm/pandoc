@@ -109,3 +109,8 @@ source-repository-package
   type: git
   location: https://github.com/jgm/texmath.git
   tag: 347d25da65abf33462045a6b9e158542092ba71f
+
+source-repository-package
+  type: git
+  location: https://github.com/jgm/unicode-collation.git
+  tag: 628682bbefc0d6e67453e296383f7f4e6865c12c
