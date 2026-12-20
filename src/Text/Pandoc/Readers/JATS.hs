@@ -18,22 +18,21 @@ import Control.Monad.State.Strict ( StateT(runStateT), gets, modify )
 import Control.Monad (forM_,  when, unless)
 import Control.Monad.Except (throwError)
 import Text.Pandoc.Error (PandocError(..))
+import Data.ByteString (ByteString)
 import Data.Char (isDigit, isSpace)
 import Data.Default
-import Data.Generics
 import qualified Data.List as L
 import qualified Data.Map as Map
 import Data.Maybe (maybeToList, fromMaybe, catMaybes)
 import Data.Text (Text)
 import qualified Data.Text as T
-import qualified Data.Text.Lazy as TL
-import Text.Pandoc.XML (lookupEntity)
+import Data.Text.Encoding (decodeUtf8)
 import Text.Pandoc.Builder
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import Text.Pandoc.Options
 import Text.Pandoc.Shared (safeRead)
 import Text.Pandoc.Walk (walk)
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact
 import Text.TeXMath (readMathML, writeTeX)
 import qualified Data.Set as S (fromList, member)
 import Data.Set ((\\))
@@ -48,9 +47,9 @@ data JATSState = JATSState{ jatsSectionLevel :: Int
                           , jatsMeta         :: Meta
                           , jatsBook         :: Bool
                           , jatsFootnotes    :: Map.Map Text Blocks
-                          , jatsContent      :: [Content]
+                          , jatsContent      :: [Node]
                           , jatsInFigure     :: Bool
-                          } deriving Show
+                          }
 
 instance Default JATSState where
   def = JATSState{ jatsSectionLevel = 0
@@ -69,7 +68,7 @@ readJATS :: (PandocMonad m, ToSources a)
 readJATS _ inp = do
   let sources = toSources inp
   tree <- either (throwError . PandocXMLError "") return $
-            parseXMLContents (TL.fromStrict . sourcesToText $ sources)
+            parseXMLContents mempty (sourcesToText sources)
   (bs, st') <- flip runStateT (def{ jatsContent = tree }) $ mapM parseBlock tree
   let footnotes = jatsFootnotes st'
   let blockList = toList $ mconcat bs
@@ -83,21 +82,6 @@ readJATS _ inp = do
       linkToFootnotes inline = inline
   return $ Pandoc (jatsMeta st') (walk linkToFootnotes blockList)
 
--- convenience function to get an attribute value, defaulting to ""
-attrValue :: Text -> Element -> Text
-attrValue attr =
-  fromMaybe "" . maybeAttrValue attr
-
-maybeAttrValue :: Text -> Element -> Maybe Text
-maybeAttrValue attr elt =
-  lookupAttrBy (\x -> qName x == attr) (elAttribs elt)
-
--- convenience function
-named :: Text -> Element -> Bool
-named s e = qName (elName e) == s
-
---
-
 addMeta :: PandocMonad m => ToMetaValue a => Text -> a -> JATS m ()
 addMeta field val = modify (setMeta field val)
 
@@ -105,8 +89,8 @@ instance HasMeta JATSState where
   setMeta field v s =  s {jatsMeta = setMeta field v (jatsMeta s)}
   deleteMeta field s = s {jatsMeta = deleteMeta field (jatsMeta s)}
 
-isBlockElement :: Content -> Bool
-isBlockElement (Elem e) = case qName (elName e) of
+isBlockElement :: Node -> Bool
+isBlockElement e | isElement e = case elName e of
             "disp-formula" -> if onlyOneChild e
                                   then if hasFormulaChild e
                                           then False
@@ -115,7 +99,7 @@ isBlockElement (Elem e) = case qName (elName e) of
                                             Nothing -> True
                                   else True
             "alternatives" -> if hasFormulaChild e then False else True
-            _ -> qName (elName e) `S.member` blocktags
+            _ -> elName e `S.member` blocktags
 
   where blocktags = S.fromList (paragraphLevel ++ lists ++ formulae ++ other) \\ S.fromList canBeInline
         paragraphLevel = ["address", "answer", "answer-set", "array", "boxed-text", "chem-struct-wrap",
@@ -138,7 +122,7 @@ trimNl = T.dropAround (== '\n')
 
 -- function that is used by both graphic (in parseBlock)
 -- and inline-graphic (in parseInline)
-getGraphic :: PandocMonad m => Element -> JATS m Inlines
+getGraphic :: PandocMonad m => Node -> JATS m Inlines
 getGraphic e = do
   let atVal a = attrValue a e
   let altText = case filterElement (named "alt-text") e of
@@ -149,25 +133,32 @@ getGraphic e = do
       imageUrl = atVal "href"
   return $ imageWith attr imageUrl title altText'
 
-getBlocks :: PandocMonad m => Element -> JATS m Blocks
+getBlocks :: PandocMonad m => Node -> JATS m Blocks
 getBlocks e =  mconcat <$>
-                 mapM parseBlock (elContent e)
+                 mapM parseBlock (children e)
 
 
-parseBlock :: PandocMonad m => Content -> JATS m Blocks
-parseBlock (Text (CData CDataRaw _ _)) = return mempty -- DOCTYPE
-parseBlock (Text (CData _ s _)) = if T.all isSpace s
-                                     then return mempty
-                                     else return $ plain $ trimInlines $ text s
-parseBlock (CRef x) = return $ plain $ str $ T.toUpper x
-parseBlock (Elem e) = do
+parseBlock :: PandocMonad m => Node -> JATS m Blocks
+parseBlock n = case kind n of
+  ElementNode -> parseBlockElement n
+  TextNode -> textBlock
+  CDataNode -> textBlock
+  _ -> return mempty -- comments and processing instructions
+ where
+  textBlock = let s = textT n
+              in  return $ if T.all isSpace s
+                              then mempty
+                              else plain $ trimInlines $ text s
+
+parseBlockElement :: PandocMonad m => Node -> JATS m Blocks
+parseBlockElement e = do
   sectionLevel <- gets jatsSectionLevel
   let parseBlockWithHeader = wrapWithHeader (sectionLevel+1) (getBlocks e)
 
-  case qName (elName e) of
+  case elName e of
         "book" -> parseBook
         "book-part-wrapper" -> parseBook
-        "p" -> parseMixed para (elContent e)
+        "p" -> parseMixed para (children e)
         "code" -> codeBlockWithLang
         "preformat" -> codeBlockWithLang
         "disp-quote" -> wrapWithHeader (sectionLevel+1) parseBlockquote
@@ -239,7 +230,6 @@ parseBlock (Elem e) = do
         "dedication" -> parseBlockWithHeader
         "foreword" -> parseBlockWithHeader
         "preface" -> parseBlockWithHeader
-        "?xml"  -> return mempty
         _       -> getBlocks e
    where parseMixed container conts = do
            let (ils,rest) = break isBlockElement conts
@@ -262,7 +252,7 @@ parseBlock (Elem e) = do
                              Nothing  -> return mempty
                              Just z   -> para . (str "— " <>) . mconcat
                                          <$>
-                                              mapM parseInline (elContent z)
+                                              mapM parseInline (children z)
             contents <- getBlocks e
             return $ blockQuote (contents <> attrib)
          parseList = do
@@ -336,17 +326,17 @@ parseBlock (Elem e) = do
                       -- list of foot cell elements
                       let footRowElements = maybe [] parseRows (filterChild (named "tfoot") e')
 
-                      let toAlignment c = case findAttr (unqual "align") c of
+                      let toAlignment c = case findAttr ("align") c of
                                                 Just "left"   -> AlignLeft
                                                 Just "right"  -> AlignRight
                                                 Just "center" -> AlignCenter
                                                 _             -> AlignDefault
                       let toColSpan element = fromMaybe 1 $
-                            findAttr (unqual "colspan") element >>= safeRead
+                            findAttr ("colspan") element >>= safeRead
                       let toRowSpan element =  fromMaybe 1 $
-                            findAttr (unqual "rowspan") element >>= safeRead
+                            findAttr ("rowspan") element >>= safeRead
                       let toWidth c = do
-                            w <- findAttr (unqual "colwidth") c
+                            w <- findAttr ("colwidth") c
                             n <- safeRead $ "0" <> T.filter (\x -> isDigit x || x == '.') w
                             if n > 0 then Just n else Nothing
                       let firstBody = fromMaybe [] (headMay multipleBodyRowElements)
@@ -361,7 +351,7 @@ parseBlock (Elem e) = do
                                                 Just ws' -> let tot = sum ws'
                                                             in  ColWidth . (/ tot) <$> ws'
                                                 Nothing  -> replicate numrows ColWidthDefault
-                      let parseCell = parseMixed plain . elContent
+                      let parseCell = parseMixed plain . children
                       let elementToCell element = cell
                             (toAlignment element)
                             (RowSpan $ toRowSpan element)
@@ -384,19 +374,19 @@ parseBlock (Elem e) = do
          parseElement = filterChildren isEntry
          wrapWithHeader n mBlocks = do
                       isBook <- gets jatsBook
-                      let n' = case (filterChild (named "title") e >>= maybeAttrValue "display-as") of
+                      let n' = case (filterChild (named "title") e >>= findAttrLocal "display-as") of
                                   Just t -> read $ T.unpack t
                                   Nothing -> if isBook || n == 0 then n + 1 else n
                       headerText <- case filterChild (named "title") e of
-                                       Just t  -> case maybeAttrValue "suppress" t of
+                                       Just t  -> case findAttrLocal "suppress" t of
                                                      Just s -> if s == "no"
                                                                  then getInlines t
                                                                  else return mempty
                                                      Nothing -> getInlines t
                                        Nothing -> do
-                                           let name = qName (elName e)
+                                           let name = elName e
                                            if (name == "dedication" || name == "foreword" || name == "preface")
-                                             then return $ str $ T.toTitle name
+                                             then return $ str $ T.toTitle $ decodeUtf8 name
                                              else case filterChild (named "index-title-group") e >>= filterChild (named "title") of
                                                      Just i -> getInlines i
                                                      Nothing -> case filterChild (named "toc-title-group") e >>= filterChild (named "title") of
@@ -414,11 +404,11 @@ parseBlock (Elem e) = do
            modify $ \st -> st{ jatsBook = True }
            getBlocks e
 
-getInlines :: PandocMonad m => Element -> JATS m Inlines
+getInlines :: PandocMonad m => Node -> JATS m Inlines
 getInlines e' = trimInlines . mconcat <$>
-                 mapM parseInline (elContent e')
+                 mapM parseInline (children e')
 
-parseMetadata :: PandocMonad m => Element -> JATS m Blocks
+parseMetadata :: PandocMonad m => Node -> JATS m Blocks
 parseMetadata e = do
   isBook <- gets jatsBook
   if isBook then getBookTitle e else getArticleTitle e
@@ -429,7 +419,7 @@ parseMetadata e = do
   getPermissions e
   return mempty
 
-getArticleTitle :: PandocMonad m => Element -> JATS m ()
+getArticleTitle :: PandocMonad m => Node -> JATS m ()
 getArticleTitle e = do
   tit <-  case filterElement (named "article-title") e of
                Just s  -> getInlines s
@@ -442,7 +432,7 @@ getArticleTitle e = do
   when (subtit /= mempty) $ addMeta "subtitle" subtit
 
 
-getBookTitle :: PandocMonad m => Element -> JATS m ()
+getBookTitle :: PandocMonad m => Node -> JATS m ()
 getBookTitle e = do
   tit <-  case (filterElement (named "book-title-group") e >>= filterElement (named "book-title")) of
                Just s  -> getInlines s
@@ -454,7 +444,7 @@ getBookTitle e = do
   when (tit /= mempty) $ addMeta "title" tit
   when (subtit /= mempty) $ addMeta "subtitle" subtit
 
-getArticleAuthors :: PandocMonad m => Element -> JATS m ()
+getArticleAuthors :: PandocMonad m => Node -> JATS m ()
 getArticleAuthors e = do
   authors <- mapM getContrib $ filterElements
               (\x -> named "contrib" x &&
@@ -466,7 +456,7 @@ getArticleAuthors e = do
                    (a:as, ns) -> reverse as ++ [a <> mconcat ns]
   unless (null authors) $ addMeta "author" authors'
 
-getBookAuthors :: PandocMonad m => Element -> JATS m ()
+getBookAuthors :: PandocMonad m => Node -> JATS m ()
 getBookAuthors e = do
   authors <- mapM getContrib $ filterElements (\x -> named "contrib-group" x) e
               >>= filterElements (\x -> named "contrib" x &&
@@ -478,12 +468,12 @@ getBookAuthors e = do
                    (a:as, ns) -> reverse as ++ [a <> mconcat ns]
   unless (null authors) $ addMeta "author" authors'
 
-getAffiliations :: PandocMonad m => Element -> JATS m ()
+getAffiliations :: PandocMonad m => Node -> JATS m ()
 getAffiliations x = do
   affs <- mapM getInlines $ filterChildren (named "aff") x
   unless (null affs) $ addMeta "institute" affs
 
-getAbstract :: PandocMonad m => Element -> JATS m ()
+getAbstract :: PandocMonad m => Node -> JATS m ()
 getAbstract e =
   case filterElement (named "abstract") e of
     Just s -> do
@@ -491,19 +481,19 @@ getAbstract e =
       addMeta "abstract" blks
     Nothing -> pure ()
 
-getPubDate :: PandocMonad m => Element -> JATS m ()
+getPubDate :: PandocMonad m => Node -> JATS m ()
 getPubDate e =
   case filterElement (named "pub-date") e of
     Just d -> getDate d >>= addMeta "date" . text
     Nothing -> pure ()
 
 -- extract a structured date and create an ISO-8901 string date from it
-getDate :: PandocMonad m => Element -> JATS m Text
+getDate :: PandocMonad m => Node -> JATS m Text
 getDate e =
-  case maybeAttrValue "iso-8601-date" e of
+  case findAttrLocal "iso-8601-date" e of
     Just isod -> pure isod
     Nothing -> do
-      let extractDate :: Element -> Maybe Int
+      let extractDate :: Node -> Maybe Int
           extractDate = safeRead . strContent
       let yr = filterElement (named "year") e >>= extractDate
       let mon = filterElement (named "month") e >>= extractDate
@@ -516,7 +506,7 @@ getDate e =
           (Just y, Nothing, Nothing) -> T.pack $ printf "%04d" y
           _ -> fromMaybe mempty stringDate
 
-getPermissions :: PandocMonad m => Element -> JATS m ()
+getPermissions :: PandocMonad m => Node -> JATS m ()
 getPermissions e = do
   copyright <- getCopyright e
   license <-  case filterElement (named "license") e of
@@ -525,39 +515,39 @@ getPermissions e = do
   when (copyright /= mempty) $ addMeta "copyright" copyright
   when (license /= mempty) $ addMeta "license" license
 
-getCopyright :: PandocMonad m => Element -> JATS m (Map.Map Text MetaValue)
+getCopyright :: PandocMonad m => Node -> JATS m (Map.Map Text MetaValue)
 getCopyright e = do
   let holder = metaElement e "copyright-holder" "holder"
   let statement = metaElement e "copyright-statement" "statement"
   let year = metaElement e "copyright-year" "year"
   return $ Map.fromList (catMaybes $ [holder, statement, year])
 
-getLicense :: PandocMonad m => Element -> JATS m (Map.Map Text MetaValue)
+getLicense :: PandocMonad m => Node -> JATS m (Map.Map Text MetaValue)
 getLicense e = do
   let licenseType = metaAttribute e "license-type" "type"
   let licenseLink = metaElementAliRef e "link"
   let licenseText = metaElement e "license-p" "text"
   return $ Map.fromList (catMaybes $ [licenseType, licenseLink, licenseText])
 
-metaElement :: Element -> Text -> Text -> Maybe (Text, MetaValue)
+metaElement :: Node -> ByteString -> Text -> Maybe (Text, MetaValue)
 metaElement e child key =
   case filterElement (named child) e of
     Just content -> Just (key, toMetaValue $ strContent content)
     Nothing -> Nothing
 
-metaElementAliRef :: Element -> Text -> Maybe (Text, MetaValue)
+metaElementAliRef :: Node -> Text -> Maybe (Text, MetaValue)
 metaElementAliRef e key =
   case filterElement isAliLicenseRef e of
     Just content -> Just (key, toMetaValue $ strContent content)
     Nothing -> Nothing
 
-metaAttribute :: Element -> Text -> Text -> Maybe (Text, MetaValue)
+metaAttribute :: Node -> ByteString -> Text -> Maybe (Text, MetaValue)
 metaAttribute e attr key =
-  case maybeAttrValue attr e of
+  case findAttrLocal attr e of
     Just content -> Just (key, toMetaValue content)
     Nothing -> Nothing
 
-getContrib :: PandocMonad m => Element -> JATS m Inlines
+getContrib :: PandocMonad m => Node -> JATS m Inlines
 getContrib x = do
   given <- maybe (return mempty) getInlines
             $ filterElement (named "given-names") x
@@ -569,18 +559,18 @@ getContrib x = do
           then return $ given <> family
           else return $ given <> space <> family
 
-parseRefList :: PandocMonad m => Element -> JATS m Blocks
+parseRefList :: PandocMonad m => Node -> JATS m Blocks
 parseRefList e = do
   refs <- mapM parseRef $ filterChildren (named "ref") e
   let mbtitle = filterChild (named "title") e
   title <- case mbtitle of
     Nothing -> pure mempty
-    Just te -> header 1 <$> parseInline (Elem te)
+    Just te -> header 1 <$> parseInline te
   addMeta "references" refs
   return $ title <> divWith ("refs",[],[]) mempty
 
 parseRef :: PandocMonad m
-         => Element -> JATS m (Map.Map Text MetaValue)
+         => Node -> JATS m (Map.Map Text MetaValue)
 parseRef e = do
   let combineWithDash x y = x <> text "-" <> y
   let getName nm = do
@@ -593,9 +583,9 @@ parseRef e = do
           , ("family", family)
           ]
   let refElement :: PandocMonad m
-                 => Element -> Element -> JATS m (Maybe (Text, MetaValue))
+                 => Node -> Node -> JATS m (Maybe (Text, MetaValue))
       refElement c el =
-        case qName (elName el) of
+        case elName el of
           "article-title" -> Just . ("title",) . toMetaValue <$> getInlines el
           "source" ->
             case filterChild (named "article-title") c of
@@ -642,30 +632,26 @@ parseRef e = do
       Just c -> (("type", toMetaValue $ case attrValue "publication-type" c of
                             "journal" -> "article-journal"
                             x -> x) :) .
-                  catMaybes <$> mapM (refElement c) (elChildren c)
+                  catMaybes <$> mapM (refElement c) (childElements c)
       Nothing -> pure []   -- TODO handle mixed-citation
   -- allows round-tripping, since JATS writer puts ref- in front of citation ids:
   let stripPref t = fromMaybe t $ T.stripPrefix "ref-" t
   return $ Map.fromList (("id", toMetaValue $ stripPref $ attrValue "id" e)
                         : refVariables)
 
-textContent :: Element -> Text
+textContent :: Node -> Text
 textContent = strContent
 
-strContentRecursive :: Element -> Text
-strContentRecursive = strContent .
-  (\e' -> e'{ elContent = map elementToStr $ elContent e' })
+parseInline :: PandocMonad m => Node -> JATS m Inlines
+parseInline n = case kind n of
+  ElementNode -> parseInlineElement n
+  TextNode -> return $ text $ textT n
+  CDataNode -> return $ text $ textT n
+  _ -> return mempty -- comments and processing instructions
 
-elementToStr :: Content -> Content
-elementToStr (Elem e') = Text $ CData CDataText (strContentRecursive e') Nothing
-elementToStr x = x
-
-parseInline :: PandocMonad m => Content -> JATS m Inlines
-parseInline (Text (CData _ s _)) = return $ text s
-parseInline (CRef ref) = return $ maybe (text $ T.toUpper ref) text
-                                $ lookupEntity ref
-parseInline (Elem e) =
-  case qName (elName e) of
+parseInlineElement :: PandocMonad m => Node -> JATS m Inlines
+parseInlineElement e =
+  case elName e of
         "italic" -> innerInlines emph
         "bold" -> innerInlines strong
         "strike" -> innerInlines strikeout
@@ -693,7 +679,7 @@ parseInline (Elem e) =
             ils <- innerInlines id
             let rid = attrValue "rid" e
             let rids = T.words rid
-            let refType = ("ref-type",) <$> maybeAttrValue "ref-type" e
+            let refType = ("ref-type",) <$> findAttrLocal "ref-type" e
             let attr = (attrValue "id" e, [], maybeToList refType)
             return $ if refType == Just ("ref-type","bibr")
                         then cite
@@ -710,8 +696,8 @@ parseInline (Elem e) =
                         else linkWith attr ("#" <> rid) "" ils
         "ext-link" -> do
              ils <- innerInlines id
-             let title = fromMaybe "" $ findAttr (QName "title" (Just "http://www.w3.org/1999/xlink") Nothing) e
-             let href = case findAttr (QName "href" (Just "http://www.w3.org/1999/xlink") Nothing) e of
+             let title = fromMaybe "" $ findAttrLocal "title" e
+             let href = case findAttrLocal "href" e of
                                Just h -> h
                                _      -> "#" <> attrValue "rid" e
              let ils' = if ils == mempty then str href else ils
@@ -723,24 +709,23 @@ parseInline (Elem e) =
                             else innerInlines id
         "disp-formula" -> inlineFormula displayMath e
         "inline-formula" -> inlineFormula math e
-        "math" | qURI (elName e) == Just "http://www.w3.org/1998/Math/MathML"
-                   -> return . math $ mathML e
+        "math" -> return . math $ mathML e
         "tex-math" -> return . math $ textContent e
 
         "email" -> return $ link ("mailto:" <> textContent e) ""
                           $ str $ textContent e
         "uri" -> return $ link (textContent e) "" $ str $ textContent e
         "fn" -> note . mconcat <$>
-                         mapM parseBlock (elContent e)
+                         mapM parseBlock (children e)
         _          -> innerInlines id
-   where innerInlines f = f . mconcat <$> mapM parseInline (elContent e)
+   where innerInlines f = f . mconcat <$> mapM parseInline (children e)
          codeWithLang = do
            let classes' = case attrValue "language" e of
                                "" -> []
                                l  -> [l]
            return $ codeWith (attrValue "id" e,classes',[]) $ strContentRecursive e
 
-inlineFormula ::  PandocMonad m => (Text->Inlines) -> Element -> JATS m Inlines
+inlineFormula ::  PandocMonad m => (Text->Inlines) -> Node -> JATS m Inlines
 inlineFormula constructor e = do
             let whereToLook = fromMaybe e $ filterElement (named "alternatives") e
                 texMaths = map textContent $
@@ -749,7 +734,7 @@ inlineFormula constructor e = do
                             filterChildren isMathML whereToLook
             return . mconcat . take 1 . map constructor $ texMaths ++ mathMLs
 
-blockFormula ::  PandocMonad m => (Text->Inlines) -> Element -> JATS m Blocks
+blockFormula ::  PandocMonad m => (Text->Inlines) -> Node -> JATS m Blocks
 blockFormula constructor e = do
             let whereToLook = fromMaybe e $ filterElement (named "alternatives") e
                 texMaths = map textContent $
@@ -760,25 +745,22 @@ blockFormula constructor e = do
               [] -> return mempty
               (m:_) -> return $ para (constructor m)
 
-mathML :: Element -> Text
+mathML :: Node -> Text
 mathML x =
-          case readMathML . showElement $ everywhere (mkT removePrefix) x of
+          case readMathML $ renderNode x of
                 Left _ -> mempty
                 Right m -> writeTeX m
-          where removePrefix elname = elname { qPrefix = Nothing }
 
-isMathML :: Element -> Bool
-isMathML x = qName (elName x) == "math" &&
-                      qURI  (elName x) ==
-                                      Just "http://www.w3.org/1998/Math/MathML"
+-- JATS has no math element of its own, so we don't check that the
+-- element is in the MathML namespace.
+isMathML :: Node -> Bool
+isMathML = named "math"
 
-formulaChildren :: Element -> [Element]
+formulaChildren :: Node -> [Node]
 formulaChildren x = filterChildren isMathML x ++ filterChildren (named "tex-math") x
 
-hasFormulaChild :: Element -> Bool
+hasFormulaChild :: Node -> Bool
 hasFormulaChild x = length (formulaChildren x) > 0
 
-isAliLicenseRef :: Element -> Bool
-isAliLicenseRef x = qName (elName x) == "license_ref" &&
-                      qURI  (elName x) ==
-                                      Just "http://www.niso.org/schemas/ali/1.0/"
+isAliLicenseRef :: Node -> Bool
+isAliLicenseRef = named "license_ref"

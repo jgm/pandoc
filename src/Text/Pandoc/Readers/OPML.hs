@@ -14,10 +14,8 @@ Conversion of OPML to 'Pandoc' document.
 module Text.Pandoc.Readers.OPML ( readOPML ) where
 import Control.Monad.State.Strict
 import Data.Default
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
-import qualified Data.Text.Lazy as TL
 import Text.Pandoc.Builder
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import Text.Pandoc.Options
@@ -26,7 +24,7 @@ import Text.Pandoc.Readers.HTML (readHtml)
 import Text.Pandoc.Readers.Markdown (readMarkdown)
 import Text.Pandoc.Shared (blocksToInlines')
 import Text.Pandoc.Sources (ToSources(..), sourcesToText)
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact
 import Control.Monad.Except (throwError)
 
 type OPML m = StateT OPMLState m
@@ -54,7 +52,7 @@ readOPML :: (PandocMonad m, ToSources a)
 readOPML opts inp  = do
   let sources = toSources inp
   (bs, st') <-
-    runStateT (case parseXMLContents (TL.fromStrict . sourcesToText $ sources) of
+    runStateT (case parseXMLContents mempty (sourcesToText sources) of
                      Left msg -> throwError $ PandocXMLError "" msg
                      Right ns -> mapM parseBlock ns)
                  def{ opmlOptions = opts }
@@ -63,11 +61,6 @@ readOPML opts inp  = do
     setAuthors (opmlDocAuthors st') $
     setDate (opmlDocDate st') $
     doc $ mconcat bs
-
--- convenience function to get an attribute value, defaulting to ""
-attrValue :: Text -> Element -> Text
-attrValue attr elt =
-  fromMaybe "" (lookupAttrBy (\x -> qName x == attr) (elAttribs elt))
 
 -- exceptT :: PandocMonad m => Either PandocError a -> OPML m a
 -- exceptT = either throwError return
@@ -84,12 +77,12 @@ asMarkdown s = do
   Pandoc _ bs <- readMarkdown def{ readerExtensions = readerExtensions opts } s
   return $ fromList bs
 
-getBlocks :: PandocMonad m => Element -> OPML m Blocks
-getBlocks e =  mconcat <$> mapM parseBlock (elContent e)
+getBlocks :: PandocMonad m => Node -> OPML m Blocks
+getBlocks e =  mconcat <$> mapM parseBlock (childElements e)
 
-parseBlock :: PandocMonad m => Content -> OPML m Blocks
-parseBlock (Elem e) =
-  case qName (elName e) of
+parseBlock :: PandocMonad m => Node -> OPML m Blocks
+parseBlock e | isElement e =
+  case elName e of
         "ownerName"    -> mempty <$ modify (\st ->
                               st{opmlDocAuthors = [text $ strContent e]})
         "dateModified" -> mempty <$ modify (\st ->
@@ -97,7 +90,6 @@ parseBlock (Elem e) =
         "title"        -> mempty <$ modify (\st ->
                               st{opmlDocTitle = text $ strContent e})
         "outline" -> gets opmlSectionLevel >>= sect . (+1)
-        "?xml"  -> return mempty
         _       -> getBlocks e
    where sect n = do headerText <- asHtml $ attrValue "text" e
                      noteBlocks <- asMarkdown $ attrValue "_note" e

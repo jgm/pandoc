@@ -34,19 +34,18 @@ import Text.Pandoc.Citeproc.Name (toName, NameOpts(..))
 import Control.Applicative ((<|>))
 import Control.Monad.Except (throwError)
 import Control.Monad (mzero, unless)
-import Text.Pandoc.XML.Light
-    ( filterElementName,
+import Text.Pandoc.XML.Compact
+    ( Node,
+      named,
+      elName,
+      filterElement,
+      filterElements,
+      filterChild,
+      filterChildren,
+      findAttrLocal,
       strContent,
-      QName(qName),
-      Element(..),
-      Content(..),
-      CData(..),
-      filterElementsName,
-      filterChildName,
-      filterChildrenName,
-      findAttrBy,
+      strContentRecursive,
       parseXMLElement )
-import qualified Data.Text.Lazy as TL
 import qualified Data.Text as T
 import Data.Text (Text)
 import qualified Data.Map as M
@@ -75,10 +74,10 @@ readEndNoteXMLCitation :: PandocMonad m
                     => Text -> m (Citeproc.Citation Text)
 readEndNoteXMLCitation xml = do
   tree <- either (throwError . PandocXMLError "EndNote references") return $
-              parseXMLElement (TL.fromStrict xml)
-  unless (qName (elName tree) == "EndNote") $
+              parseXMLElement xml
+  unless (elName tree == "EndNote") $
     throwError $ PandocXMLError "EndNote references" "Expected EndNote element"
-  let items = map toCitationItem $ filterElementsName (name "Cite") tree
+  let items = map toCitationItem $ filterElements (named "Cite") tree
   return $ Citeproc.Citation{
                      Citeproc.citationId = Nothing
                    , Citeproc.citationResetPosition = False
@@ -92,12 +91,12 @@ readEndNoteXMLReferences :: PandocMonad m
                          => Sources -> m [Reference Text]
 readEndNoteXMLReferences sources = do
   tree <- either (throwError . PandocXMLError "EndNote references") return $
-              parseXMLElement (TL.fromStrict . sourcesToText $ sources)
-  let records = filterElementsName (name "record") tree
+              parseXMLElement (sourcesToText sources)
+  let records = filterElements (named "record") tree
   return $ map recordToReference records
 
 
-toCitationItem :: Element -> Citeproc.CitationItem Text
+toCitationItem :: Node -> Citeproc.CitationItem Text
 toCitationItem el =
     Citeproc.CitationItem{ Citeproc.citationItemId =
                               maybe mempty referenceId mbref
@@ -109,22 +108,15 @@ toCitationItem el =
                          , Citeproc.citationItemData = mbref
                          }
  where
-  mbref = recordToReference <$> filterChildName (name "record") el
-  mbprefix = getText <$> filterChildName (name "Prefix") el
-  mbsuffix = getText <$> filterChildName (name "Suffix") el
-  mbpages  = getText <$> filterChildName (name "Pages") el
+  mbref = recordToReference <$> filterChild (named "record") el
+  mbprefix = getText <$> filterChild (named "Prefix") el
+  mbsuffix = getText <$> filterChild (named "Suffix") el
+  mbpages  = getText <$> filterChild (named "Pages") el
 
-name :: Text -> (QName -> Bool)
-name t = (== t) . qName
+getText :: Node -> Text
+getText = strContentRecursive
 
-getText :: Element -> Text
-getText el = getText' (Elem el)
- where
-  getText' (Elem el') = mconcat $ map getText' $ elContent el'
-  getText' (Text cd) = cdData cd
-  getText' (CRef _) = mempty
-
-recordToReference :: Element -> Reference Text
+recordToReference :: Node -> Reference Text
 recordToReference e =
   Reference{ referenceId = ItemId refid,
              referenceType = reftype,
@@ -134,50 +126,50 @@ recordToReference e =
  where
    -- get strContent, recursing inside style elements:
    refid = maybe mempty (T.strip . strContent)
-           (filterElementName (name "key") e
-            <|> filterElementName (name "rec-number") e)
+           (filterElement (named"key") e
+            <|> filterElement (named"rec-number") e)
    reftype = maybe "document" toCslReferenceType
-              (filterElementName (name "ref-type") e >>=
-                findAttrBy (name "name"))
+              (filterElement (named"ref-type") e >>=
+                findAttrLocal "name")
    authors =
-     filterChildrenName (name "contributors") e >>=
-     filterChildrenName (name "authors") >>=
-     filterChildrenName (name "author") >>=
+     filterChildren (named"contributors") e >>=
+     filterChildren (named"authors") >>=
+     filterChildren (named"author") >>=
           toName NameOpts{ nameOptsPrefixIsNonDroppingParticle = False
                          , nameOptsUseJuniorComma = False }
              . B.toList .  B.text . T.strip . getText
    titles = do
-     x <- filterChildrenName (name "titles") e
+     x <- filterChildren (named"titles") e
      (key, name') <- [("title", "title"),
                       ("container-title", "secondary-title")]
      (key,) . FancyVal . T.strip . getText <$>
-                    filterChildrenName (name name') x
+                    filterChildren (named name') x
    pages = ("pages",) . FancyVal . T.strip . getText <$>
-                filterChildrenName (name "pages") e
+                filterChildren (named"pages") e
    volume = ("volume",) . FancyVal . T.strip . getText <$>
-                filterChildrenName (name "volume") e
+                filterChildren (named"volume") e
    number = ("number",) . FancyVal . T.strip . getText <$>
-                filterChildrenName (name "number") e
+                filterChildren (named"number") e
    isbn = ("isbn",) . FancyVal . T.strip . getText <$>
-                filterChildrenName (name "isbn") e
+                filterChildren (named"isbn") e
    publisher = ("publisher",) . FancyVal . T.strip . getText <$>
-                filterChildrenName (name "publisher") e
+                filterChildren (named"publisher") e
    originalPublisher =
      ("original-publisher",) . FancyVal . T.strip . getText <$>
-                filterChildrenName (name "orig-pub") e
+                filterChildren (named"orig-pub") e
    publisherPlace =
      ("publisher-place",) . FancyVal . T.strip . getText <$>
-                filterChildrenName (name "pub-location") e
+                filterChildren (named"pub-location") e
    abstract = ("abstract",) . FancyVal . T.strip . getText <$>
-                filterChildrenName (name "abstract") e
-   dates = ("issued",) . toDate <$> filterChildrenName (name "dates") e
+                filterChildren (named"abstract") e
+   dates = ("issued",) . toDate <$> filterChildren (named"dates") e
    toDate e' = DateVal $
     Date { dateParts = toDateParts e'
          , dateCirca = False
          , dateSeason = Nothing
          , dateLiteral = Nothing }
    toDateParts e' = do
-    x <- filterChildrenName (name "year") e'
+    x <- filterChildren (named"year") e'
     case readMay . T.unpack . T.strip . getText $ x of
       Nothing -> mzero
       Just y  -> return $ DateParts [y]

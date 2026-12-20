@@ -20,11 +20,12 @@ import Data.Char (isSpace)
 import Data.Default (Default (..))
 import qualified Data.List as L
 import qualified Text.Pandoc.MetaFields as MF
-import Data.Maybe (catMaybes, fromMaybe, mapMaybe)
+import Data.Maybe (catMaybes, fromMaybe)
 import qualified Data.Set as S (Set, fromList, member)
+import Data.ByteString (ByteString)
 import Data.Text (Text)
 import qualified Data.Text as T
-import Data.Text.Lazy (fromStrict)
+import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import qualified Data.Text.Read as TR
 import Data.Version (Version, makeVersion)
 import Text.Pandoc.Builder
@@ -34,8 +35,7 @@ import Text.Pandoc.Options
 import Text.Pandoc.Parsing (ToSources, toSources)
 import Text.Pandoc.Sources (sourcesToText)
 import Text.Pandoc.Version (pandocVersion)
-import Text.Pandoc.XML (lookupEntity)
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact hiding (attrValue)
 import Text.Pandoc.XMLFormat
 
 -- TODO: use xmlPath state to give better context when an error occurs
@@ -62,7 +62,7 @@ readXML _ inp = do
   let sources = toSources inp
   tree <-
     either (throwError . PandocXMLError "") return $
-      parseXMLContents (fromStrict . sourcesToText $ sources)
+      parseXMLContents mempty (sourcesToText sources)
   (bs, st') <- flip runStateT def $ mapM parseBlock tree
   let blockList = toList $ concatMany bs
   return $ Pandoc (xmlMeta st') blockList
@@ -70,49 +70,56 @@ readXML _ inp = do
 concatMany :: [Many a] -> Many a
 concatMany = Many . mconcat . map unMany
 
-parseBlocks :: (PandocMonad m) => [Content] -> XMLReader m Blocks
+parseBlocks :: (PandocMonad m) => [Node] -> XMLReader m Blocks
 parseBlocks contents = concatMany <$> mapM parseBlock contents
 
-getBlocks :: (PandocMonad m) => Element -> XMLReader m Blocks
-getBlocks e = parseBlocks (elContent e)
+getBlocks :: (PandocMonad m) => Node -> XMLReader m Blocks
+getBlocks e = parseBlocks (children e)
 
-elementName :: Element -> Text
-elementName e = qName $ elName e
+-- | The name of an element, for error messages.
+elementName :: Node -> Text
+elementName = decodeUtf8 . elName
 
-attrValue :: Text -> Element -> Text
+-- | A tag or attribute name from "Text.Pandoc.XMLFormat", for
+-- comparing with names in the input.
+xmlName :: Text -> ByteString
+xmlName = encodeUtf8
+
+attrValue :: Text -> Node -> Text
 attrValue attr =
   fromMaybe "" . maybeAttrValue attr
 
-maybeAttrValue :: Text -> Element -> Maybe Text
-maybeAttrValue attr elt =
-  lookupAttrBy (\x -> qName x == attr) (elAttribs elt)
+maybeAttrValue :: Text -> Node -> Maybe Text
+maybeAttrValue attr = findAttrLocal (xmlName attr)
 
-parseBlock :: (PandocMonad m) => Content -> XMLReader m Blocks
-parseBlock (Text (CData CDataRaw _ _)) = return mempty -- DOCTYPE
-parseBlock (Text (CData _ s _)) =
-  if T.all isSpace s
-    then return mempty
-    else do
-      throwError $ PandocXMLError "" "non-space characters out of inline context"
-parseBlock (CRef x) = do
-  throwError $ PandocXMLError "" ("reference \"" <> x <> "\" out of inline context")
-parseBlock (Elem e) = do
-  let name = elementName e
-   in case (name) of
+parseBlock :: (PandocMonad m) => Node -> XMLReader m Blocks
+parseBlock n = case kind n of
+  ElementNode -> parseBlockElement n
+  TextNode -> textBlock
+  CDataNode -> textBlock
+  _ -> return mempty -- comments and processing instructions
+  where
+    textBlock =
+      if T.all isSpace (textT n)
+        then return mempty
+        else throwError $ PandocXMLError "" "non-space characters out of inline context"
+
+parseBlockElement :: (PandocMonad m) => Node -> XMLReader m Blocks
+parseBlockElement e = do
+  case elName e of
         "Pandoc" -> parsePandoc
-        "?xml" -> return mempty
         "blocks" -> getBlocks e
         "meta" ->
-          let entry_els = childrenNamed tgNameMetaMapEntry e
+          let entry_els = childrenNamed (xmlName tgNameMetaMapEntry) e
            in do
                 entries <- catMaybes <$> mapM parseMetaMapEntry entry_els
                 mapM_ (uncurry addMeta) entries
                 return mempty
-        "Para" -> para <$> getInlines (elContent e)
+        "Para" -> para <$> getInlines (children e)
         "Plain" -> do
-          ils <- getInlines (elContent e)
+          ils <- getInlines (children e)
           return $ singleton . Plain . toList $ ils
-        "Header" -> (headerWith attr level) <$> getInlines (elContent e)
+        "Header" -> (headerWith attr level) <$> getInlines (children e)
           where
             level = textToInt (attrValue atNameLevel e) 1
             attr = attrFromElementExcept [atNameLevel] e
@@ -130,14 +137,14 @@ parseBlock (Elem e) = do
           items <- getListItems e
           return $ orderedListWith (getListAttributes e) items
         "DefinitionList" -> do
-          let items_contents = getContentsOfElements (isElementNamed tgNameDefListItem) (elContent e)
+          let items_contents = getContentsOfElements (isElementNamed (xmlName tgNameDefListItem)) (children e)
           items <- mapM parseDefinitionListItem items_contents
           return $ definitionList items
         "Figure" -> do
           let attr = attrFromElement e
-              (maybe_caption_el, contents) = partitionFirstChildNamed "Caption" $ elContent e
+              (maybe_caption_el, contents) = partitionFirstChildNamed "Caption" $ children e
           figure_caption <- case (maybe_caption_el) of
-            Just (caption_el) -> parseCaption $ elContent caption_el
+            Just (caption_el) -> parseCaption $ children caption_el
             Nothing -> pure emptyCaption
           blocks <- parseBlocks contents
           return $ figureWith attr figure_caption blocks
@@ -148,24 +155,23 @@ parseBlock (Elem e) = do
           let format = (attrValue atNameFormat e)
           return $ rawBlock format $ strContentRecursive e
         "LineBlock" -> do
-          lins <- mapM getInlines (contentsOfChildren tgNameLineItem (elContent e))
+          lins <- mapM getInlines (contentsOfChildren (xmlName tgNameLineItem) (children e))
           return $ lineBlock lins
         "Table" -> do
           -- TODO: check unexpected items
           let attr = attrFromElement e
-              (maybe_caption_el, after_caption) = partitionFirstChildNamed "Caption" $ elContent e
-              children = elementsWithNames (S.fromList [tgNameColspecs, "TableHead", "TableBody", "TableFoot"]) after_caption
-              is_element tag el = tag == elementName el
-          colspecs <- getColspecs $ L.find (is_element tgNameColspecs) children
-          tbs <- getTableBodies $ filter (is_element "TableBody") children
-          th <- getTableHead $ L.find (is_element "TableHead") children
-          tf <- getTableFoot $ L.find (is_element "TableFoot") children
+              (maybe_caption_el, after_caption) = partitionFirstChildNamed "Caption" $ children e
+              table_children = elementsWithNames (S.fromList [xmlName tgNameColspecs, "TableHead", "TableBody", "TableFoot"]) after_caption
+          colspecs <- getColspecs $ L.find (named (xmlName tgNameColspecs)) table_children
+          tbs <- getTableBodies $ filter (named "TableBody") table_children
+          th <- getTableHead $ L.find (named "TableHead") table_children
+          tf <- getTableFoot $ L.find (named "TableFoot") table_children
           capt <- parseMaybeCaptionElement maybe_caption_el
           case colspecs of
             Nothing -> return mempty
             Just cs -> return $ fromList [Table attr capt cs th tbs tf]
         _ -> do
-          throwError $ PandocXMLError "" ("unexpected element \"" <> name <> "\" in blocks context")
+          throwError $ PandocXMLError "" ("unexpected element \"" <> elementName e <> "\" in blocks context")
   where
     parsePandoc = do
       let version = maybeAttrValue atNameApiVersion e
@@ -175,28 +181,15 @@ parseBlock (Elem e) = do
        in modify $ \st -> st {xmlApiVersion = apiversion}
       getBlocks e
 
-getListItems :: (PandocMonad m) => Element -> XMLReader m [Blocks]
+getListItems :: (PandocMonad m) => Node -> XMLReader m [Blocks]
 getListItems e =
-  let items_els = childrenNamed tgNameListItem e
+  let items_els = childrenNamed (xmlName tgNameListItem) e
    in do
         mapM getBlocks items_els
 
-getContentsOfElements :: (Content -> Bool) -> [Content] -> [[Content]]
-getContentsOfElements filter_element contents = mapMaybe element_contents $ filter filter_element contents
-  where
-    element_contents :: Content -> Maybe [Content]
-    element_contents c = case (c) of
-      Elem e -> Just (elContent e)
-      _ -> Nothing
-
-strContentRecursive :: Element -> Text
-strContentRecursive e = case elContent e of
-  [Text (CData _ s _)] -> s -- the common case: no nested elements
-  cs -> T.concat $ map contentToStr cs
-  where
-    contentToStr (Text (CData _ s _)) = s
-    contentToStr (Elem e') = strContentRecursive e'
-    contentToStr (CRef _) = mempty
+getContentsOfElements :: (Node -> Bool) -> [Node] -> [[Node]]
+getContentsOfElements filter_element contents =
+  map children $ filter (\c -> isElement c && filter_element c) contents
 
 textToInt :: Text -> Int -> Int
 textToInt t deflt = case TR.signed TR.decimal (T.strip t) of
@@ -220,16 +213,16 @@ textToInlines t
     isSpaceChar c = c == ' ' || c == '\n' || c == '\r' || c == '\t'
     isNewlineChar c = c == '\n' || c == '\r'
 
-parseInline :: (PandocMonad m) => Content -> XMLReader m Inlines
-parseInline (Text (CData _ s _)) =
-  return $ fromList $ textToInlines s
-parseInline (CRef ref) =
-  return $
-    maybe (text $ T.toUpper ref) text $
-      lookupEntity ref
-parseInline (Elem e) =
-  let name = elementName e
-   in case (name) of
+parseInline :: (PandocMonad m) => Node -> XMLReader m Inlines
+parseInline n = case kind n of
+  ElementNode -> parseInlineElement n
+  TextNode -> return $ fromList $ textToInlines $ textT n
+  CDataNode -> return $ fromList $ textToInlines $ textT n
+  _ -> return mempty -- comments and processing instructions
+
+parseInlineElement :: (PandocMonad m) => Node -> XMLReader m Inlines
+parseInlineElement e =
+  case elName e of
         "Space" ->
           let count = textToInt (attrValue atNameSpaceCount e) 1
            in return $ fromList $ replicate count Space
@@ -270,24 +263,24 @@ parseInline (Elem e) =
           contents <- getBlocks e
           return $ note contents
         "Cite" ->
-          let (maybe_citations_el, contents) = partitionFirstChildNamed tgNameCitations $ elContent e
+          let (maybe_citations_el, contents) = partitionFirstChildNamed (xmlName tgNameCitations) $ children e
            in case (maybe_citations_el) of
                 Just citations_el -> do
-                  citations <- parseCitations $ elContent citations_el
+                  citations <- parseCitations $ children citations_el
                   (innerInlines' contents) $ cite citations
                 Nothing -> getInlines contents
         _ -> do
-          throwError $ PandocXMLError "" ("unexpected element \"" <> name <> "\" in inline context")
+          throwError $ PandocXMLError "" ("unexpected element \"" <> elementName e <> "\" in inline context")
   where
     innerInlines' contents f =
       f . concatMany
         <$> mapM parseInline contents
-    innerInlines f = innerInlines' (elContent e) f
+    innerInlines f = innerInlines' (children e) f
 
-getInlines :: (PandocMonad m) => [Content] -> XMLReader m Inlines
+getInlines :: (PandocMonad m) => [Node] -> XMLReader m Inlines
 getInlines contents = concatMany <$> mapM parseInline contents
 
-getListAttributes :: Element -> ListAttributes
+getListAttributes :: Node -> ListAttributes
 getListAttributes e = (start, style, delim)
   where
     start = textToInt (attrValue atNameStart e) 1
@@ -305,13 +298,8 @@ getListAttributes e = (start, style, delim)
       "TwoParens" -> TwoParens
       _ -> DefaultDelim
 
-contentsOfChildren :: Text -> [Content] -> [[Content]]
-contentsOfChildren tag contents = mapMaybe childrenElementWithTag contents
-  where
-    childrenElementWithTag :: Content -> Maybe [Content]
-    childrenElementWithTag c = case (c) of
-      (Elem e) -> if tag == elementName e then Just (elContent e) else Nothing
-      _ -> Nothing
+contentsOfChildren :: ByteString -> [Node] -> [[Node]]
+contentsOfChildren tag = getContentsOfElements (named tag)
 
 alignmentFromText :: Text -> Alignment
 alignmentFromText t = case t of
@@ -327,28 +315,28 @@ getColWidth txt = case reads (T.unpack txt) of
   [(value, "")] -> if value == 0.0 then ColWidthDefault else ColWidth value
   _ -> ColWidthDefault
 
-getColspecs :: (PandocMonad m) => Maybe Element -> XMLReader m (Maybe [ColSpec])
+getColspecs :: (PandocMonad m) => Maybe Node -> XMLReader m (Maybe [ColSpec])
 getColspecs Nothing = pure Nothing
 getColspecs (Just cs) = do
   return $ Just $ map elementToColSpec (childrenNamed "ColSpec" cs)
   where
     elementToColSpec e = (alignmentFromText $ attrValue atNameAlignment e, getColWidth $ attrValue atNameColWidth e)
 
-getTableBody :: (PandocMonad m) => Element -> XMLReader m (Maybe TableBody)
+getTableBody :: (PandocMonad m) => Node -> XMLReader m (Maybe TableBody)
 getTableBody body_el = do
   let attr = attrFromElementExcept [atNameRowHeadColumns] body_el
-      bh = childrenNamed tgNameBodyHeader body_el
-      bb = childrenNamed tgNameBodyBody body_el
+      bh = childrenNamed (xmlName tgNameBodyHeader) body_el
+      bb = childrenNamed (xmlName tgNameBodyBody) body_el
       headcols = textToInt (attrValue atNameRowHeadColumns body_el) 0
   hrows <- mconcat <$> mapM getRows bh
   brows <- mconcat <$> mapM getRows bb
   return $ Just $ TableBody attr (RowHeadColumns headcols) hrows brows
 
-getTableBodies :: (PandocMonad m) => [Element] -> XMLReader m [TableBody]
+getTableBodies :: (PandocMonad m) => [Node] -> XMLReader m [TableBody]
 getTableBodies body_elements = do
   catMaybes <$> mapM getTableBody body_elements
 
-getTableHead :: (PandocMonad m) => Maybe Element -> XMLReader m TableHead
+getTableHead :: (PandocMonad m) => Maybe Node -> XMLReader m TableHead
 getTableHead maybe_e = case maybe_e of
   Just e -> do
     let attr = attrFromElement e
@@ -356,7 +344,7 @@ getTableHead maybe_e = case maybe_e of
     return $ TableHead attr rows
   Nothing -> return $ TableHead nullAttr []
 
-getTableFoot :: (PandocMonad m) => Maybe Element -> XMLReader m TableFoot
+getTableFoot :: (PandocMonad m) => Maybe Node -> XMLReader m TableFoot
 getTableFoot maybe_e = case maybe_e of
   Just e -> do
     let attr = attrFromElement e
@@ -364,7 +352,7 @@ getTableFoot maybe_e = case maybe_e of
     return $ TableFoot attr rows
   Nothing -> return $ TableFoot nullAttr []
 
-getCell :: (PandocMonad m) => Element -> XMLReader m Cell
+getCell :: (PandocMonad m) => Node -> XMLReader m Cell
 getCell c = do
   let alignment = alignmentFromText $ attrValue atNameAlignment c
       rowspan = RowSpan $ textToInt (attrValue atNameRowspan c) 1
@@ -373,25 +361,25 @@ getCell c = do
   blocks <- getBlocks c
   return $ Cell attr alignment rowspan colspan (toList blocks)
 
-getRows :: (PandocMonad m) => Element -> XMLReader m [Row]
+getRows :: (PandocMonad m) => Node -> XMLReader m [Row]
 getRows e = mapM getRow $ childrenNamed "Row" e
   where
     getRow r = do
       cells <- mapM getCell (childrenNamed "Cell" r)
       return $ Row (attrFromElement r) cells
 
-parseCitations :: (PandocMonad m) => [Content] -> XMLReader m [Citation]
+parseCitations :: (PandocMonad m) => [Node] -> XMLReader m [Citation]
 parseCitations contents = do
   maybecitations <- mapM getCitation contents
   return $ catMaybes maybecitations
   where
-    getCitation :: (PandocMonad m) => Content -> XMLReader m (Maybe Citation)
-    getCitation content = case (content) of
-      (Elem e) ->
-        if qName (elName e) == "Citation"
+    getCitation :: (PandocMonad m) => Node -> XMLReader m (Maybe Citation)
+    getCitation e
+      | isElement e =
+        if named "Citation" e
           then do
-            p <- inlinesOfChildrenNamed tgNameCitationPrefix e
-            s <- inlinesOfChildrenNamed tgNameCitationSuffix e
+            p <- inlinesOfChildrenNamed (xmlName tgNameCitationPrefix) e
+            s <- inlinesOfChildrenNamed (xmlName tgNameCitationSuffix) e
             return $
               Just
                 ( Citation
@@ -408,93 +396,80 @@ parseCitations contents = do
                 )
           else do
             return Nothing
-      _ -> do
-        return Nothing
+      | otherwise = return Nothing
       where
-        inlinesOfChildrenNamed tag e = getInlines $ concatMap (\e' -> elContent e') (childrenNamed tag e)
+        inlinesOfChildrenNamed tag el = getInlines $ concatMap children (childrenNamed tag el)
 
-parseMaybeCaptionElement :: (PandocMonad m) => Maybe Element -> XMLReader m Caption
+parseMaybeCaptionElement :: (PandocMonad m) => Maybe Node -> XMLReader m Caption
 parseMaybeCaptionElement Nothing = pure emptyCaption
-parseMaybeCaptionElement (Just e) = parseCaption $ elContent e
+parseMaybeCaptionElement (Just e) = parseCaption $ children e
 
-parseCaption :: (PandocMonad m) => [Content] -> XMLReader m Caption
+parseCaption :: (PandocMonad m) => [Node] -> XMLReader m Caption
 parseCaption contents =
-  let (maybe_shortcaption_el, caption_contents) = partitionFirstChildNamed tgNameShortCaption contents
+  let (maybe_shortcaption_el, caption_contents) = partitionFirstChildNamed (xmlName tgNameShortCaption) contents
    in do
         blocks <- parseBlocks caption_contents
         case (maybe_shortcaption_el) of
           Just shortcaption_el -> do
-            short_caption <- getInlines (elContent shortcaption_el)
+            short_caption <- getInlines (children shortcaption_el)
             return $ caption (Just $ toList short_caption) blocks
           Nothing -> return $ caption Nothing blocks
 
-parseDefinitionListItem :: (PandocMonad m) => [Content] -> XMLReader m (Inlines, [Blocks])
+parseDefinitionListItem :: (PandocMonad m) => [Node] -> XMLReader m (Inlines, [Blocks])
 parseDefinitionListItem contents = do
-  let term_contents = getContentsOfElements (isElementNamed tgNameDefListTerm) contents
-      defs_elements = elementContents $ filter (isElementNamed tgNameDefListDef) contents
+  let term_contents = getContentsOfElements (isElementNamed (xmlName tgNameDefListTerm)) contents
+      defs_elements = filter (isElementNamed (xmlName tgNameDefListDef)) contents
   term_inlines <- getInlines (concat term_contents)
   defs <- mapM getBlocks defs_elements
   return (term_inlines, defs)
 
-elementContents :: [Content] -> [Element]
-elementContents contents = mapMaybe toElement contents
-  where
-    toElement :: Content -> Maybe Element
-    toElement (Elem e) = Just e
-    toElement _ = Nothing
+isElementNamed :: ByteString -> Node -> Bool
+isElementNamed t c = isElement c && named t c
 
-isElementNamed :: Text -> Content -> Bool
-isElementNamed t c = case (c) of
-  Elem e -> t == elementName e
-  _ -> False
+childrenNamed :: ByteString -> Node -> [Node]
+childrenNamed tag = filterChildren (named tag)
 
-childrenNamed :: Text -> Element -> [Element]
-childrenNamed tag e = elementContents $ filter (isElementNamed tag) (elContent e)
+elementsWithNames :: S.Set ByteString -> [Node] -> [Node]
+elementsWithNames tags =
+  filter (\c -> isElement c && elName c `S.member` tags)
 
-elementsWithNames :: S.Set Text -> [Content] -> [Element]
-elementsWithNames tags contents = mapMaybe isElementWithNameInSet contents
-  where
-    isElementWithNameInSet c = case (c) of
-      Elem el ->
-        if (elementName el) `S.member` tags
-          then Just el
-          else Nothing
-      _ -> Nothing
-
-partitionFirstChildNamed :: Text -> [Content] -> (Maybe Element, [Content])
+-- | The first element, if it has this name and only whitespace,
+-- comments and processing instructions come before it, and what
+-- follows it.
+partitionFirstChildNamed :: ByteString -> [Node] -> (Maybe Node, [Node])
 partitionFirstChildNamed tag contents = case (contents) of
-  (Text (CData _ s _) : rest) ->
-    if T.all isSpace s
-      then partitionFirstChildNamed tag rest
-      else (Nothing, contents)
-  (Elem e : rest) ->
-    if tag == elementName e
-      then (Just e, rest)
-      else (Nothing, contents)
-  _ -> (Nothing, contents)
+  (c : rest) -> case kind c of
+    ElementNode
+      | named tag c -> (Just c, rest)
+      | otherwise -> (Nothing, contents)
+    CommentNode -> partitionFirstChildNamed tag rest
+    InstructionNode -> partitionFirstChildNamed tag rest
+    _ | T.all isSpace (textT c) -> partitionFirstChildNamed tag rest
+      | otherwise -> (Nothing, contents)
+  [] -> (Nothing, contents)
 
 type PandocAttr = (Text, [Text], [(Text, Text)])
 
-attrFromElement :: Element -> PandocAttr
+attrFromElement :: Node -> PandocAttr
 attrFromElement = attrFromElementExcept []
 
 -- | Build a pandoc 'Attr' from an element's XML attributes, skipping
 -- the attributes whose (decoded) names are listed in the first argument
 -- in addition to @id@ and @class@, which become the identifier and the
 -- classes of the 'Attr'.
-attrFromElementExcept :: [Text] -> Element -> PandocAttr
-attrFromElementExcept skip e = go (elAttribs e) "" "" []
+attrFromElementExcept :: [Text] -> Node -> PandocAttr
+attrFromElementExcept skip e = go (attributes e) "" "" []
   where
     go [] idn classes kvs = (idn, T.words classes, reverse kvs)
-    go (a : as) idn classes kvs =
-      case qName (attrKey a) of
-        "id" -> go as (attrVal a) classes kvs
-        "class" -> go as idn (attrVal a) kvs
+    go ((k, v) : as) idn classes kvs =
+      case localName k of
+        "id" -> go as v classes kvs
+        "class" -> go as idn v kvs
         name ->
-          let name' = decodeAttrName name
+          let name' = decodeAttrName (decodeUtf8 name)
            in if name' `elem` skip
                 then go as idn classes kvs
-                else go as idn classes ((name', attrVal a) : kvs)
+                else go as idn classes ((name', v) : kvs)
 
 addMeta :: (PandocMonad m) => (ToMetaValue a) => Text -> a -> XMLReader m ()
 addMeta field val = modify (setMeta field val)
@@ -504,52 +479,55 @@ instance HasMeta XMLReaderState where
 
   deleteMeta field s = s {xmlMeta = deleteMeta field (xmlMeta s)}
 
-parseMetaMapEntry :: (PandocMonad m) => Element -> XMLReader m (Maybe (Text, MetaValue))
+parseMetaMapEntry :: (PandocMonad m) => Node -> XMLReader m (Maybe (Text, MetaValue))
 parseMetaMapEntry e =
   let key = attrValue atNameMetaMapEntryKey e
    in case (key) of
         "" -> pure Nothing
         k -> do
-          maybe_value <- parseMetaMapEntryContents $ elContent e
+          maybe_value <- parseMetaMapEntryContents $ children e
           case (maybe_value) of
             Nothing -> return Nothing
             Just v -> return $ Just (k, v)
 
-parseMetaMapEntryContents :: (PandocMonad m) => [Content] -> XMLReader m (Maybe MetaValue)
+parseMetaMapEntryContents :: (PandocMonad m) => [Node] -> XMLReader m (Maybe MetaValue)
 parseMetaMapEntryContents cs = msum <$> mapM parseMeta cs
 
-getElementText :: Element -> T.Text
-getElementText el = T.concat [cdData c | Text c <- elContent el]
+getElementText :: Node -> T.Text
+getElementText = strContent
 
-parseMeta :: (PandocMonad m) => Content -> XMLReader m (Maybe MetaValue)
-parseMeta (Text (CData CDataRaw _ _)) = return Nothing
-parseMeta (Text (CData _ s _)) =
-  if T.all isSpace s
-    then return Nothing
-    else do
-      throwError $ PandocXMLError "" "non-space characters out of inline context in metadata"
-parseMeta (CRef x) =
-  throwError $ PandocXMLError "" ("reference \"" <> x <> "\" out of inline context")
-parseMeta (Elem e) = do
-  let name = elementName e
-   in case (name) of
+parseMeta :: (PandocMonad m) => Node -> XMLReader m (Maybe MetaValue)
+parseMeta n = case kind n of
+  ElementNode -> parseMetaElement n
+  TextNode -> textMeta
+  CDataNode -> textMeta
+  _ -> return Nothing -- comments and processing instructions
+  where
+    textMeta =
+      if T.all isSpace (textT n)
+        then return Nothing
+        else throwError $ PandocXMLError "" "non-space characters out of inline context in metadata"
+
+parseMetaElement :: (PandocMonad m) => Node -> XMLReader m (Maybe MetaValue)
+parseMetaElement e =
+  case elName e of
         "MetaBool" -> case (attrValue atNameMetaBoolValue e) of
           "true" -> return $ Just $ MetaBool True
           _ -> return $ Just $ MetaBool False
         "MetaString" -> return $ Just $ MetaString (getElementText e)
         "MetaInlines" -> do
-          inlines <- getInlines (elContent e)
+          inlines <- getInlines (children e)
           return $ Just $ MetaInlines $ toList inlines
         "MetaBlocks" -> do
           blocks <- getBlocks e
           return $ Just $ MetaBlocks $ toList blocks
         "MetaList" -> do
-          maybe_items <- mapM parseMeta $ elContent e
+          maybe_items <- mapM parseMeta $ children e
           let items = catMaybes maybe_items
            in -- TODO: report empty MetaList?
               return $ Just $ MetaList items
         "MetaMap" ->
-          let entry_els = childrenNamed tgNameMetaMapEntry e
+          let entry_els = childrenNamed (xmlName tgNameMetaMapEntry) e
            in do
                 entries <- catMaybes <$> mapM parseMetaMapEntry entry_els
                 if null entries
@@ -558,4 +536,4 @@ parseMeta (Elem e) = do
                     return Nothing
                   else return $ Just $ MetaMap $ MF.fromList entries
         _ -> do
-          throwError $ PandocXMLError "" ("unexpected element \"" <> name <> "\" in metadata")
+          throwError $ PandocXMLError "" ("unexpected element \"" <> elementName e <> "\" in metadata")

@@ -24,13 +24,12 @@ import Control.Monad.State.Strict
       modify )
 import Data.ByteString (ByteString)
 import Data.FileEmbed
-import Data.Char (isSpace, isLetter, chr)
+import Data.Char (isSpace, chr)
 import Data.Default
 import Data.List.Split (splitWhen)
 import Data.Either (rights)
 import Data.Foldable (asum)
-import Data.Generics
-import Data.List (intersperse,elemIndex)
+import Data.List (intersperse,elemIndex,find)
 import qualified Data.Set as Set
 import Data.List.NonEmpty (nonEmpty)
 import Data.Maybe (catMaybes,fromMaybe,mapMaybe,maybeToList)
@@ -38,9 +37,7 @@ import Data.Text (Text)
 import Data.Text.Read as TR
 import Data.Text.Encoding (decodeUtf8)
 import qualified Data.Text as T
-import qualified Data.Text.Lazy as TL
 import Control.Monad.Except (throwError)
-import Text.Pandoc.XML (lookupEntity)
 import Text.Pandoc.Error (PandocError(..))
 import Text.Pandoc.Builder
 import Text.Pandoc.Class.PandocMonad (PandocMonad, report)
@@ -51,7 +48,7 @@ import Text.Pandoc.Sources (ToSources(..), sourcesToText)
 import Text.Pandoc.Transforms (headerShift)
 import Text.TeXMath (readMathML, writeTeX)
 import qualified Data.Map as M
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact
 import Text.Pandoc.Walk (query)
 import Text.Read (readMaybe)
 
@@ -546,10 +543,10 @@ data DBState = DBState{ dbSectionLevel  :: Int
                       , dbQuoteType     :: QuoteType
                       , dbMeta          :: Meta
                       , dbBook          :: Bool
-                      , dbContent       :: [Content]
+                      , dbContent       :: [Node]
                       , dbLiteralLayout :: Bool
-                      , dbElementStack  :: [Text]
-                      } deriving Show
+                      , dbElementStack  :: [ByteString]
+                      }
 
 instance Default DBState where
   def = DBState{ dbSectionLevel = 0
@@ -569,9 +566,7 @@ readDocBook :: (PandocMonad m, ToSources a)
 readDocBook _ inp = do
   let sources = toSources inp
   tree <- either (throwError . PandocXMLError "") return $
-            parseXMLContentsWithEntities
-            docbookEntityMap
-              (TL.fromStrict . handleInstructions . sourcesToText $ sources)
+            parseXMLContents docbookEntityMap (sourcesToText sources)
   (bs, st') <- flip runStateT (def{ dbContent = tree }) $ mapM parseBlock tree
   let headerLevel (Header n _ _) = [n]
       headerLevel _              = []
@@ -582,22 +577,7 @@ readDocBook _ inp = do
         then headerShift (1 - bottomLevel)
         else id) $ Pandoc (dbMeta st') $ toList $ mconcat bs
 
--- We treat certain processing instructions by converting them to tags
--- beginning "pi-".
-handleInstructions :: Text -> Text
-handleInstructions t =
-  let (x,y) = T.breakOn "<?" t
-   in if T.null y
-         then x
-         else
-           let (w,z) = T.breakOn "?>" y
-            in (if T.takeWhile (\c -> isLetter c || c == '-')
-                    (T.drop 2 w) `elem` ["asciidoc-br", "dbfo"]
-                   then x <> "<pi-" <> T.drop 2 w <> "/>"
-                   else x <> w <> T.take 2 z) <>
-               handleInstructions (T.drop 2 z)
-
-getFigure :: PandocMonad m => Element -> DB m Blocks
+getFigure :: PandocMonad m => Node -> DB m Blocks
 getFigure e = do
   tit <- case filterChild (named "title") e of
               Just t  -> getInlines t
@@ -612,28 +592,17 @@ getFigure e = do
              (simpleCaption $ plain tit)
              contents'
 
--- convenience function to get an attribute value, defaulting to ""
-attrValue :: Text -> Element -> Text
-attrValue attr elt =
-  fromMaybe "" (lookupAttrBy (\x -> qName x == attr) (elAttribs elt))
-
--- convenience function
-named :: Text -> Element -> Bool
-named s e = qName (elName e) == s
-
---
-
-addMetadataFromElement :: PandocMonad m => Element -> DB m Blocks
+addMetadataFromElement :: PandocMonad m => Node -> DB m Blocks
 addMetadataFromElement e = do
   -- Add metadata if at root or appropriate parent element
   elementStack <- gets dbElementStack
   if take 1 elementStack `elem` [[], ["book"], ["article"]]
     then mempty <$ mapM_ handleMetadataElement
-                  (filterChildren ((isMetadataField . qName . elName)) e)
+                  (filterChildren (isMetadataField . elName) e)
     else return mempty
  where
   handleMetadataElement elt =
-    case qName (elName elt) of
+    case elName elt of
       "title" -> addContentsToMetadata "title" elt
       "subtitle" -> addContentsToMetadata "subtitle" elt
       "abstract" -> addContentsToMetadata "abstract" elt
@@ -645,14 +614,14 @@ addMetadataFromElement e = do
       "author" -> fromAuthor elt >>= addMeta "author"
       "authorgroup" ->
         mapM fromAuthor (filterChildren (named "author") elt) >>= addMeta "author"
-      _ -> report . IgnoredElement . qName . elName $ elt
+      _ -> report . IgnoredElement . decodeUtf8 . elName $ elt
 
   fromAuthor elt =
     mconcat . intersperse space . filter (not . null)
-      <$> mapM getInlines (elChildren elt)
+      <$> mapM getInlines (childElements elt)
 
   addContentsToMetadata fieldname elt =
-    if any ((`Set.member` blockTags) . qName . elName) (elChildren elt)
+    if any ((`Set.member` blockTags) . elName) (childElements elt)
        then getBlocks elt >>= addMeta fieldname
        else getInlines elt >>= addMeta fieldname
 
@@ -713,11 +682,10 @@ instance HasMeta DBState where
   setMeta field v s =  s {dbMeta = setMeta field v (dbMeta s)}
   deleteMeta field s = s {dbMeta = deleteMeta field (dbMeta s)}
 
-isBlockElement :: Content -> Bool
-isBlockElement (Elem e) = qName (elName e) `Set.member` blockTags
-isBlockElement _ = False
+isBlockElement :: Node -> Bool
+isBlockElement e = isElement e && elName e `Set.member` blockTags
 
-blockTags :: Set.Set Text
+blockTags :: Set.Set ByteString
 blockTags = Set.fromList $
   [ "abstract"
   , "ackno"
@@ -792,16 +760,16 @@ blockTags = Set.fromList $
   , "variablelist"
   ] ++ sectionTags ++ admonitionTags
 
-sectionTags :: [Text]
+sectionTags :: [ByteString]
 sectionTags = ["bibliography", "bibliodiv"
               , "sect1", "sect2", "sect3", "sect4", "sect5", "section", "simplesect"
               , "refsect1", "refsect2", "refsect3", "refsection", "qandadiv"
               ]
 
-admonitionTags :: [Text]
+admonitionTags :: [ByteString]
 admonitionTags = ["caution","danger","important","note","tip","warning"]
 
-titledBlockElements :: [Text]
+titledBlockElements :: [ByteString]
 titledBlockElements = ["example", "formalpara", "sidebar"]
 
 -- Trim leading and trailing newline characters
@@ -819,12 +787,12 @@ addToStart toadd bs =
 -- function that is used by both mediaobject (in parseBlock)
 -- and inlinemediaobject (in parseInline)
 -- A DocBook mediaobject is a wrapper around a set of alternative presentations
-getMediaobject :: PandocMonad m => Element -> DB m Inlines
+getMediaobject :: PandocMonad m => Node -> DB m Inlines
 getMediaobject e = do
   let (imageUrl, tit, attr) =
-        case filterElements (named "imageobject") e of
-          []  -> (mempty, mempty, nullAttr)
-          (z:_) ->
+        case filterElement (named "imageobject") e of
+          Nothing -> (mempty, mempty, nullAttr)
+          Just z ->
             let tit' = maybe "" strContent $
                          filterChild (named "objectinfo") z >>=
                          filterChild (named "title")
@@ -848,34 +816,41 @@ getMediaobject e = do
                                             || named "alt" x) e of
                         Nothing -> return mempty
                         Just z  -> trimInlines . mconcat <$>
-                                         mapM parseInline (elContent z)
+                                         mapM parseInline (children z)
   fmap (imageWith attr imageUrl tit) capt
 
-getBlocks :: PandocMonad m => Element -> DB m Blocks
+getBlocks :: PandocMonad m => Node -> DB m Blocks
 getBlocks e = do
-  modify (\st -> st{ dbElementStack = qName (elName e) : dbElementStack st })
-  blocks <- mconcat <$> mapM parseBlock (elContent e)
+  modify (\st -> st{ dbElementStack = elName e : dbElementStack st })
+  blocks <- mconcat <$> mapM parseBlock (children e)
   modify (\st -> st{ dbElementStack = drop 1 $ dbElementStack st })
   return blocks
 
-getRoleAttr :: Element -> [(Text, Text)] -- extract role attribute and add it to the attribute list
+getRoleAttr :: Node -> [(Text, Text)] -- extract role attribute and add it to the attribute list
 getRoleAttr e = case attrValue "role" e of
                   "" -> []
                   r  -> [("role", r)]
 
-parseBlock :: PandocMonad m => Content -> DB m Blocks
-parseBlock (Text (CData CDataRaw _ _)) = return mempty -- DOCTYPE
-parseBlock (Text (CData _ s _)) = if T.all isSpace s
-                                     then return mempty
-                                     else return $ plain $ trimInlines $ text s
-parseBlock (CRef x) = return $ plain $ str $ T.toUpper x
-parseBlock (Elem e) = do
-  parsedBlock <- case qName (elName e) of
+parseBlock :: PandocMonad m => Node -> DB m Blocks
+parseBlock n = case kind n of
+  ElementNode -> parseBlockElement n
+  TextNode -> textBlock
+  CDataNode -> textBlock
+  _ -> return mempty -- comments and processing instructions
+ where
+  textBlock = let s = textT n
+              in  return $ if T.all isSpace s
+                              then mempty
+                              else plain $ trimInlines $ text s
+
+parseBlockElement :: PandocMonad m => Node -> DB m Blocks
+parseBlockElement e = do
+  parsedBlock <- case elName e of
         "toc"   -> skip -- skip TOC, since in pandoc it's autogenerated
         "index" -> skip -- skip index, since page numbers meaningless
-        "para"  -> parseMixed para (elContent e)
-        "simpara"  -> parseMixed para (elContent e)
-        "ackno"  -> parseMixed para (elContent e)
+        "para"  -> parseMixed para (children e)
+        "simpara"  -> parseMixed para (children e)
+        "ackno"  -> parseMixed para (children e)
         "epigraph" -> parseBlockquote
         "blockquote" -> withOptionalTitle parseBlockquote
         "attribution" -> skip
@@ -886,9 +861,9 @@ parseBlock (Elem e) = do
           case filterChild (named "title") e of
             Just _  -> sect 1
             Nothing -> return mempty
-        "biblioentry" -> parseMixed para (elContent e)
-        "bibliomisc" -> parseMixed para (elContent e)
-        "bibliomixed" -> parseMixed para (elContent e)
+        "biblioentry" -> parseMixed para (children e)
+        "bibliomisc" -> parseMixed para (children e)
+        "bibliomixed" -> parseMixed para (children e)
         "equation"         -> para <$> equation e displayMath
         "informalequation" -> divWith (attrValue "id" e,["informalequation"],[]) .
                               para <$> equation e displayMath
@@ -978,19 +953,14 @@ parseBlock (Elem e) = do
         "literallayout" -> literalLayout
         "screen" -> codeBlockWithLang
         "programlisting" -> codeBlockWithLang
-        "?xml"  -> return mempty
         "title" -> return mempty     -- handled in parent element
         "subtitle" -> return mempty  -- handled in parent element
         _ -> skip >> getBlocks e
-  if qName (elName e) `elem` sectionTags
+  if elName e `elem` sectionTags
      then return parsedBlock
      else return $ addPandocAttributes (getRoleAttr e) parsedBlock
    where skip = do
-           let qn = qName $ elName e
-           let name = if "pi-" `T.isPrefixOf` qn
-                         then "<?" <> qn <> "?>"
-                         else qn
-           lift $ report $ IgnoredElement name
+           lift $ report $ IgnoredElement $ decodeUtf8 $ elName e
            return mempty
 
 
@@ -1008,7 +978,7 @@ parseBlock (Elem e) = do
            | otherwise = do
                oldLiteralLayout <- gets dbLiteralLayout
                modify $ \st -> st{ dbLiteralLayout = True }
-               content <- mconcat <$> mapM parseInline (elContent e)
+               content <- mconcat <$> mapM parseInline (children e)
                let ls = map fromList . splitWhen (== LineBreak) . toList $ content
                modify $ \st -> st{ dbLiteralLayout = oldLiteralLayout }
                return $ lineBlock ls
@@ -1025,7 +995,7 @@ parseBlock (Elem e) = do
                              Nothing  -> return mempty
                              Just z   -> para . (str "— " <>) . mconcat
                                          <$>
-                                              mapM parseInline (elContent z)
+                                              mapM parseInline (children z)
             contents <- getBlocks e
             return $ blockQuote (contents <> attrib)
          listitems = mapM getBlocks $ filterChildren (named "listitem") e
@@ -1062,7 +1032,7 @@ parseBlock (Elem e) = do
                                            _      -> filterChildren isColspec e'
                       let colnames = case colspecs of
                                        [] -> []
-                                       cs -> mapMaybe (findAttr (unqual "colname" )) cs
+                                       cs -> mapMaybe (findAttr ("colname" )) cs
                       let isRow x = named "row" x || named "tr" x
                       headrows <- case filterChild (named "thead") e' of
                                        Just h  -> mapM (parseRow colnames)
@@ -1074,7 +1044,7 @@ parseBlock (Elem e) = do
                                        Nothing -> mapM (parseRow colnames)
                                                   $ filterChildren isRow e'
                       let toWidth c = do
-                            w <- findAttr (unqual "colwidth") c
+                            w <- findAttr ("colwidth") c
                             n <- safeRead $ "0" <> T.filter (\x ->
                                                      (x >= '0' && x <= '9')
                                                       || x == '.') w
@@ -1086,10 +1056,12 @@ parseBlock (Elem e) = do
                                      cs -> map toAlignment cs
                       let parseWidth s = safeRead (T.filter (\x -> (x >= '0' && x <= '9')
                                                                    || x == '.') s)
-                      let textWidth = case filterChild (named "pi-dbfo") e of
-                                        Just d  -> case attrValue "table-width" d of
-                                                     "" -> 1.0
-                                                     w  -> fromMaybe 100.0 (parseWidth w) / 100.0
+                      let isDbfo x = kind x == InstructionNode
+                                       && piTarget x == "dbfo"
+                      let textWidth = case find isDbfo (children e) of
+                                        Just d  -> case piAttr "table-width" d of
+                                                     Nothing -> 1.0
+                                                     Just w  -> fromMaybe 100.0 (parseWidth w) / 100.0
                                         Nothing -> 1.0
                       let widths = case colspecs of
                                      [] -> replicate numrows ColWidthDefault
@@ -1161,17 +1133,17 @@ parseBlock (Elem e) = do
                            Nothing | alwaysIncludeTitle -> Just mempty
                            _ -> mbt)
            -- we also attach the label as a class, so it can be styled properly
-           return $ divWith (attrValue "id" e,[label],[]) (t <> b)
+           return $ divWith (attrValue "id" e,[decodeUtf8 label],[]) (t <> b)
 
-toAlignment :: Element -> Alignment
-toAlignment c = case findAttr (unqual "align") c of
+toAlignment :: Node -> Alignment
+toAlignment c = case findAttr ("align") c of
                   Just "left"   -> AlignLeft
                   Just "right"  -> AlignRight
                   Just "center" -> AlignCenter
                   _             -> AlignDefault
 
 
-parseMixed :: PandocMonad m => (Inlines -> Blocks) -> [Content] -> DB m Blocks
+parseMixed :: PandocMonad m => (Inlines -> Blocks) -> [Node] -> DB m Blocks
 parseMixed container conts = do
   let (ils,rest) = break isBlockElement conts
   ils' <- trimInlines . mconcat <$> mapM parseInline ils
@@ -1183,12 +1155,12 @@ parseMixed container conts = do
       x <- parseMixed container rs
       return $ p <> b <> x
 
-parseRow :: PandocMonad m => [Text] -> Element -> DB m [Cell]
+parseRow :: PandocMonad m => [Text] -> Node -> DB m [Cell]
 parseRow cn = do
   let isEntry x = named "entry" x || named "td" x || named "th" x
   mapM (parseEntry cn) . filterChildren isEntry
 
-parseEntry :: PandocMonad m => [Text] -> Element -> DB m Cell
+parseEntry :: PandocMonad m => [Text] -> Node -> DB m Cell
 parseEntry cn el = do
   let colDistance sa ea = do
         let iStrt = elemIndex sa cn
@@ -1197,8 +1169,8 @@ parseEntry cn el = do
           (Just start, Just end) -> ColSpan $ end - start + 1
           _ -> 1
   let toColSpan en = do
-        let mStrt = findAttr (unqual "namest") en
-        let mEnd = findAttr (unqual "nameend") en
+        let mStrt = findAttr "namest" en
+        let mEnd = findAttr "nameend" en
         case (mStrt, mEnd) of
           (Just start, Just end) -> colDistance start end
           _ -> 1
@@ -1207,50 +1179,51 @@ parseEntry cn el = do
           Just moreRow -> RowSpan $ moreRow + 1
           _ -> 1
   let toRowSpan en = do
-        case findAttr (unqual "morerows") en of
+        case findAttr "morerows" en of
           Just moreRow -> rowDistance moreRow
           _ -> 1
   let colSpan = toColSpan el
   let rowSpan = toRowSpan el
   let align = toAlignment el
-  (fmap (cell align rowSpan colSpan) . parseMixed plain . elContent) el
+  (fmap (cell align rowSpan colSpan) . parseMixed plain . children) el
 
-getInlines :: PandocMonad m => Element -> DB m Inlines
+getInlines :: PandocMonad m => Node -> DB m Inlines
 getInlines e' = trimInlines . mconcat <$>
-                 mapM parseInline (elContent e')
+                 mapM parseInline (children e')
 
-strContentRecursive :: Element -> Text
-strContentRecursive = strContent .
-  (\e' -> e'{ elContent = map elementToStr $ elContent e' })
-
-elementToStr :: Content -> Content
-elementToStr (Elem e') = Text $ CData CDataText (strContentRecursive e') Nothing
-elementToStr x = x
-
-childElTextAsAttr :: Text -> Element -> Maybe (Text, Text)
-childElTextAsAttr n e = case findChild q e of
+childElTextAsAttr :: ByteString -> Node -> Maybe (Text, Text)
+childElTextAsAttr n e = case filterChild (named n) e of
         Nothing -> Nothing
-        Just childEl -> Just (n, strContentRecursive childEl)
-        where q = QName n (Just "http://docbook.org/ns/docbook") Nothing
+        Just childEl -> Just (decodeUtf8 n, strContentRecursive childEl)
 
-attrValueAsOptionalAttr :: Text -> Element -> Maybe (Text, Text)
+attrValueAsOptionalAttr :: ByteString -> Node -> Maybe (Text, Text)
 attrValueAsOptionalAttr n e = case attrValue n e of
         "" -> Nothing
-        _ -> Just (n, attrValue n e)
+        v -> Just (decodeUtf8 n, v)
 
-parseInline :: PandocMonad m => Content -> DB m Inlines
-parseInline (Text (CData _ s _)) = do
-  literalLayout <- gets dbLiteralLayout
-  if literalLayout
-     then do
-       let ls = T.splitOn "\n" s
-       let toLiteralLine = str . T.map (\c -> if c == ' ' then '\xa0' else c)
-       return $ mconcat $ intersperse linebreak $ map toLiteralLine ls
-     else return $ text s
-parseInline (CRef ref) =
-  return $ text $ fromMaybe (T.toUpper ref) $ lookupEntity ref
-parseInline (Elem e) = do
-  parsedInline <- case qName (elName e) of
+parseInline :: PandocMonad m => Node -> DB m Inlines
+parseInline n = case kind n of
+  ElementNode -> parseInlineElement n
+  TextNode -> textInline
+  CDataNode -> textInline
+  InstructionNode
+    -- a line break in asciidoc's DocBook output
+    | piTarget n == "asciidoc-br" -> return linebreak
+  _ -> return mempty
+ where
+  textInline = do
+    let s = textT n
+    literalLayout <- gets dbLiteralLayout
+    if literalLayout
+       then do
+         let ls = T.splitOn "\n" s
+         let toLiteralLine = str . T.map (\c -> if c == ' ' then '\xa0' else c)
+         return $ mconcat $ intersperse linebreak $ map toLiteralLine ls
+       else return $ text s
+
+parseInlineElement :: PandocMonad m => Node -> DB m Inlines
+parseInlineElement e = do
+  parsedInline <- case elName e of
         "anchor" -> do
            return $ spanWith (attrValue "id" e, [], []) mempty
         "phrase" -> do
@@ -1328,10 +1301,10 @@ parseInline (Elem e) = do
         "varargs" -> return $ code "(...)"
         "keycap" -> return (str $ strContent e)
         "keycombo" -> keycombo <$>
-                         mapM parseInline (elContent e)
+                         mapM parseInline (children e)
         "menuchoice" -> menuchoice <$>
                          mapM parseInline (
-                                        filter isGuiMenu $ elContent e)
+                                        filter isGuiMenu $ children e)
         "xref" -> do
             content <- dbContent <$> get
             let linkend = attrValue "linkend" e
@@ -1347,10 +1320,7 @@ parseInline (Elem e) = do
         "ulink" -> innerInlines (link (attrValue "url" e) "")
         "link" -> do
              ils <- innerInlines id
-             let href = case findAttrBy
-                               (\case
-                                 QName "href" _ _ -> True
-                                 _ -> False) e of
+             let href = case findAttrLocal "href" e of
                                Just h -> h
                                _      -> "#" <> attrValue "linkend" e
              let ils' = if ils == mempty then str href else ils
@@ -1365,25 +1335,18 @@ parseInline (Elem e) = do
                              "underline"     -> innerInlines underline
                              _               -> innerInlines emph
         "footnote" -> note . mconcat <$>
-                         mapM parseBlock (elContent e)
+                         mapM parseBlock (children e)
         "title" -> return mempty
         "affiliation" -> skip
-        -- Note: this isn't a real docbook tag; it's what we convert
-        -- <?asciidor-br?> to in handleInstructions, above.
-        "pi-asciidoc-br" -> return linebreak
         _          -> skip >> innerInlines id
-  return $ case qName (elName e) of
+  return $ case elName e of
     "emphasis" -> parsedInline
     _ -> addPandocAttributes (getRoleAttr e) parsedInline
    where skip = do
-           let qn = qName $ elName e
-           let name = if "pi-" `T.isPrefixOf` qn
-                         then "<?" <> qn <> "?>"
-                         else qn
-           lift $ report $ IgnoredElement name
+           lift $ report $ IgnoredElement $ decodeUtf8 $ elName e
            return mempty
 
-         innerInlines f = f . mconcat <$> mapM parseInline (elContent e)
+         innerInlines f = f . mconcat <$> mapM parseInline (children e)
          codeWithLang = do
            let classes' = case attrValue "language" e of
                                "" -> []
@@ -1409,19 +1372,19 @@ parseInline (Elem e) = do
                     mconcat . intersperse (str "+")
          menuchoice = spanWith ("",["menuchoice"],[]) .
                     mconcat . intersperse (text " > ")
-         isGuiMenu (Elem x) = named "guimenu" x || named "guisubmenu" x ||
-                              named "guimenuitem" x
-         isGuiMenu _        = False
+         isGuiMenu x = named "guimenu" x || named "guisubmenu" x ||
+                       named "guimenuitem" x
 
          findElementById idString content
-            = asum [filterElement (\x -> attrValue "id" x == idString) el | Elem el <- content]
+            = asum [filterElement (\x -> attrValue "id" x == idString) el
+                   | el <- content, isElement el]
 
          -- Use the 'xreflabel' attribute for getting the title of a xref link;
          -- if there's no such attribute, employ some heuristics based on what
          -- docbook-xsl does.
          xrefTitleByElem el
              | not (T.null xrefLabel) = xrefLabel
-             | otherwise              = case qName (elName el) of
+             | otherwise              = case elName el of
                   "book"         -> descendantContent "title" el
                   "part"         -> descendantContent "title" el
                   "chapter"      -> descendantContent "title" el
@@ -1435,11 +1398,11 @@ parseInline (Elem e) = do
                   "funcsynopsis" -> descendantContent "function" el
                   "figure"       -> descendantContent "title" el
                   "table"        -> descendantContent "title" el
-                  _              -> qName (elName el) <> "_title"
+                  _              -> decodeUtf8 (elName el) <> "_title"
           where
             xrefLabel = attrValue "xreflabel" el
             descendantContent name = maybe "???" strContent
-                                   . filterElementName (\n -> qName n == name)
+                                   . filterElement (named name)
 
 -- | Extract a math equation from an element
 --
@@ -1448,7 +1411,7 @@ parseInline (Elem e) = do
 -- Note that if some MathML can't be parsed it is silently ignored!
 equation
   :: Monad m
-  => Element
+  => Node
   -- ^ The element from which to extract a mathematical equation
   -> (Text -> Inlines)
   -- ^ A constructor for some Inlines, taking the TeX code as input
@@ -1456,31 +1419,22 @@ equation
 equation e constructor =
   return $ mconcat $ map constructor $ mathMLEquations <> latexEquations
   where
+    -- DocBook has no math element of its own, so we don't check that
+    -- the element is in the MathML namespace.
     mathMLEquations :: [Text]
-    mathMLEquations = map writeTeX $ rights $ readMath
-      (\x -> qName (elName x) == "math" &&
-             qURI (elName x) == Just "http://www.w3.org/1998/Math/MathML")
-      (readMathML . showElement)
+    mathMLEquations = map writeTeX $ rights $
+      map (readMathML . renderNode) $ filterChildren (named "math") e
 
     latexEquations :: [Text]
-    latexEquations = readMath (\x -> qName (elName x) == "mathphrase")
-                              (T.concat . fmap showVerbatimCData . elContent)
+    latexEquations = map (T.concat . map verbatim . children) $
+      filterChildren (named "mathphrase") e
 
-    readMath :: (Element -> Bool) -> (Element -> b) -> [b]
-    readMath childPredicate fromElement =
-      map (fromElement . everywhere (mkT removePrefix))
-      $ filterChildren childPredicate e
-
--- | Get the actual text stored in a CData block. 'showContent'
--- returns the text still surrounded by the [[CDATA]] tags.
-showVerbatimCData :: Content -> Text
-showVerbatimCData (Text (CData _ d _)) = d
-showVerbatimCData c = showContent c
-
-
--- | Set the prefix of a name to 'Nothing'
-removePrefix :: QName -> QName
-removePrefix elname = elname { qPrefix = Nothing }
+    -- the text of text and CDATA, the XML of elements
+    verbatim x = case kind x of
+      ElementNode -> renderNode x
+      TextNode -> textT x
+      CDataNode -> textT x
+      _ -> mempty
 
 docbookEntityMap :: M.Map Text Text
 docbookEntityMap = M.fromList
