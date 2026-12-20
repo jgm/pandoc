@@ -15,7 +15,8 @@ module Text.Pandoc.Writers.Markdown.Inline (
   linkAttributes,
   attrsToMarkdown,
   attrsToMarkua,
-  linkDestination
+  linkDestination,
+  linkTitle
   ) where
 import Text.Pandoc.Class.PandocIO (PandocIO)
 import Control.Monad (when, liftM2)
@@ -344,12 +345,27 @@ avoidBadWraps inListItem = go . toList
 -- it contains whitespace, which is not allowed in a bare destination.
 linkDestination :: Text -> Text
 linkDestination src
-  | T.any isSpace src = "<" <> T.concatMap escapeChar src <> ">"
-  | otherwise = src
+  | T.any isSpace src = "<" <> escapeLinkText "<>\\" src <> ">"
+  | otherwise = escapeLinkText "" src
+
+linkTitle :: Text -> Doc Text
+linkTitle tit
+  | T.null tit = empty
+  | otherwise = space <> "\"" <> literal (escapeLinkText "\"\\" tit) <> "\""
+
+-- Only protect ampersands that a reader would decode, not query separators.
+escapeLinkText :: String -> Text -> Text
+escapeLinkText special s
+  | not (T.any (`elem` ('&':special)) s) = s
+  | otherwise = T.pack (go (T.unpack s))
   where
-    escapeChar c
-      | c `elem` ['<', '>', '\\'] = T.pack ['\\', c]
-      | otherwise = T.singleton c
+    go [] = []
+    go xs@('&':cs)
+      | ';':_ <- dropWhile (\c -> isAlphaNum c || c == '#') cs
+      , Right _ <- parse characterReference "" xs = "&amp;" ++ go cs
+    go (c:cs)
+      | c `elem` special = '\\' : c : go cs
+      | otherwise = c : go cs
 
 -- | Convert Pandoc inline element to markdown.
 inlineToMarkdown :: PandocMonad m => WriterOptions -> Inline -> MD m (Doc Text)
@@ -676,9 +692,6 @@ inlineToMarkdown opts (Cite (c:cs) lst)
 inlineToMarkdown opts lnk@(Link attr@(ident,classes,kvs) txt (src, tit)) = do
   variant <- asks envVariant
   linktext <- inlineListToMarkdown opts txt
-  let linktitle = if T.null tit
-                     then empty
-                     else literal $ " \"" <> tit <> "\""
   let srcSuffix = fromMaybe src (T.stripPrefix "mailto:" src)
   let useAuto = isURI src &&
                 T.null ident &&
@@ -730,8 +743,8 @@ inlineToMarkdown opts lnk@(Link attr@(ident,classes,kvs) txt (src, tit)) = do
             writeHtml5String opts{ writerTemplate = Nothing }
             (Pandoc nullMeta [Plain [lnk]])
       | otherwise -> return $
-         "[" <> linktext <> "](" <> literal (linkDestination src) <> linktitle
-         <> ")" <> linkAttributes opts attr
+         "[" <> linktext <> "](" <> literal (linkDestination src)
+         <> nowrap (linkTitle tit) <> ")" <> linkAttributes opts attr
 inlineToMarkdown opts img@(Image attr alternate (source, tit))
   | isEnabled Ext_raw_html opts &&
     not (isEnabled Ext_link_attributes opts || isEnabled Ext_attributes opts) &&
