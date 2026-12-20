@@ -577,9 +577,14 @@ svgSize opts img = do
         vb <- XC.findAttr "viewBox" doc
         -- per the SVG spec, the numbers are separated by whitespace
         -- and/or a comma, and may be fractional:
-        [_,_,w,h] <- mapM safeRead $ T.words $
+        [_,_,w,h] <- mapM (safeRead . addZero) $ T.words $
                        T.map (\c -> if c == ',' then ' ' else c) vb
         return (floor (w :: Double), floor (h :: Double))
+      -- read can't parse a number like -.333 or .5 without the leading zero
+      addZero t
+        | Just rest <- T.stripPrefix "-." t = "-0." <> rest
+        | Just rest <- T.stripPrefix "." t = "0." <> rest
+        | otherwise = t
   let dpi = fromIntegral $ writerDpi opts
   let dirToInt dir = do
         dim <- XC.findAttr dir doc >>= lengthToDim
