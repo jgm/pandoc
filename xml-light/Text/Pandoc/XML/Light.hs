@@ -1,7 +1,6 @@
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE BangPatterns #-}
-{-# LANGUAGE LambdaCase #-}
 {- |
    Module      : Text.Pandoc.XML.Light
    Copyright   : Copyright (C) 2021-2024 John MacFarlane
@@ -48,7 +47,7 @@ import qualified Data.Text.Encoding.Error as TEE
 import qualified Data.Text.Lazy as TL
 import qualified Data.Text.Lazy.Encoding as TLE
 import qualified Text.XML.Fast as X
-import qualified Text.XML.Fast.SAX as X.SAX
+import qualified Text.XML.Fast.Compact as C
 import Text.Pandoc.XML.Light.Types
 import Text.Pandoc.XML.Light.Proc
 import Text.Pandoc.XML.Light.Output
@@ -119,11 +118,6 @@ parseXMLContentsWithEntities entityMap t =
     | X.errorLine e == 1 = e{ X.errorColumn = X.errorColumn e - wrapLen }
     | otherwise = e
 
--- An element that is being built: its name, attributes, the namespaces
--- in scope, its children so far in reverse order, and, if it declares
--- namespaces, the name cache of its parent.
-data Frame = Frame !QName ![Attr] !Scope ![Content] !(Maybe NameCache)
-
 -- Element and attribute names seen so far, so that repeated names
 -- share one 'QName'. Valid only for the namespaces in scope.
 data NameCache = NameCache !(M.Map B.ByteString QName)
@@ -132,52 +126,53 @@ data NameCache = NameCache !(M.Map B.ByteString QName)
 emptyCache :: NameCache
 emptyCache = NameCache M.empty M.empty
 
--- The finished root element, or the name cache and the stack of open
--- elements.
-data BuildState = Done !Element | Open !NameCache ![Frame]
-
--- | Parse a document into its root element, building the tree from
--- the parser's events.
+-- | Parse a document into its root element.  The document is parsed
+-- into fast-xml's compact DOM, which holds the tree in an array of
+-- offsets into the input, and then converted in full, so that the
+-- input can be freed.
 parseDocument :: X.ParseOptions -> B.ByteString -> Either X.XmlError Element
-parseDocument opts input =
-  X.SAX.foldWith opts handler (Open emptyCache []) input >>= \case
-    Done e -> Right e
-    Open _ _ -> Left (X.XmlError 0 1 1 "no root element")
+parseDocument opts input = do
+  doc <- C.parseWith opts input
+  let r = C.root doc
+  if C.isElement r
+     then case fromNode emptyCache rootScope r of
+            (_, !e) -> Right e
+     else Left (X.XmlError 0 1 1 "no root element")
+
+-- | Convert an element of the compact DOM, in the namespaces in scope
+-- around it.  As with the parser's events, comments and processing
+-- instructions are dropped, and CDATA sections become text.
+fromNode :: NameCache -> Scope -> C.Node -> (NameCache, Element)
+fromNode cache0 outer nd =
+  let rawAttrs = C.attributes nd
+      declares = any (isNamespaceDecl . X.attrName) rawAttrs
+      (scope, cache1)
+        | declares = (foldr declare outer rawAttrs, emptyCache)
+        | otherwise = (outer, cache0)
+      NameCache elems1 attrNames1 = cache1
+      name = C.name nd
+      (elems2, !qname) = intern elems1 name (elementQName scope (splitName name))
+      (attrNames2, !attrs) = convertAttrs scope attrNames1 rawAttrs
+      (cache3, !content) = contents (NameCache elems2 attrNames2) scope
+                             (C.children nd)
+      !e = Element qname attrs content Nothing
+  in (if declares then cache0 else cache3, e)
+
+-- | Convert the children of an element.
+contents :: NameCache -> Scope -> [C.Node] -> (NameCache, [Content])
+contents cache0 scope = go cache0 []
  where
-  handler = X.SAX.defaultHandler
-    { X.SAX.onStartElement = start
-    , X.SAX.onEndElement = end
-    , X.SAX.onText = text
-    , X.SAX.onCData = text
-    }
-  start (Open cache0 stack) name attrs =
-    let outer = case stack of
-                  Frame _ _ sc _ _ : _ -> sc
-                  [] -> rootScope
-        (scope, saved, cache1)
-          | any (isNamespaceDecl . X.attrName) attrs =
-              (foldr declare outer attrs, Just cache0, emptyCache)
-          | otherwise = (outer, Nothing, cache0)
-        NameCache elems1 attrNames1 = cache1
-        (elems2, !qname) = intern elems1 name (elementQName scope (splitName name))
-        (attrNames2, !attrs') = convertAttrs scope attrNames1 attrs
-        cache3 = NameCache elems2 attrNames2
-    in Open cache3 (Frame qname attrs' scope [] saved : stack)
-  start st _ _ = st
-  end (Open cache (Frame qname attrs _ children saved : stack)) _ =
-    let !e = Element qname attrs (mergeText (reverse children)) Nothing
-        cache' = maybe cache id saved
-    in case stack of
-         [] -> Done e
-         _  -> Open cache' (addChild (Elem e) stack)
-  end st _ = st
-  text (Open cache stack@(_ : _)) txt =
-    let !t' = toText txt
-    in Open cache (addChild (Text (CData CDataText t' Nothing)) stack)
-  text st _ = st
-  addChild c (Frame qname attrs scope cs saved : stack) =
-    Frame qname attrs scope (c : cs) saved : stack
-  addChild _ [] = []
+  go cache acc [] = (cache, mergeText (reverse acc))
+  go cache acc (n : ns) =
+    case C.kind n of
+      C.ElementNode -> case fromNode cache scope n of
+                         (cache', !e) -> go cache' (Elem e : acc) ns
+      C.TextNode    -> text cache acc n ns
+      C.CDataNode   -> text cache acc n ns
+      _             -> go cache acc ns
+  text cache acc n ns =
+    let !t = C.textT n
+    in go cache (Text (CData CDataText t Nothing) : acc) ns
 
 -- Look a name up in the cache, or add it with the given 'QName'.
 intern :: M.Map B.ByteString QName -> B.ByteString -> QName
