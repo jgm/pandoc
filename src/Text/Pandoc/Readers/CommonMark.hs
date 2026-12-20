@@ -109,12 +109,22 @@ readCommonMarkBody opts s toks =
       then walk stripBlockComments . walk stripInlineComments
       else id) <$>
   if isEnabled Ext_sourcepos opts
-     then case runIdentity (parseCommonmarkWith (specFor opts) toks) of
+     then case parseUnspecialized opts toks of
             Left err -> throwError $ fromParsecError s err
             Right (Cm bls :: Cm SourceRange Blocks) -> return $ B.doc bls
      else case runIdentity (parseCommonmarkWith (specFor opts) toks) of
             Left err -> throwError $ fromParsecError s err
             Right (Cm bls :: Cm () Blocks) -> return $ B.doc bls
+
+-- | Parse without specializing the parser at the call site.
+-- Used for the rarely used sourcepos extension, so that the
+-- parser is specialized only once.
+parseUnspecialized :: (Typeable a, Rangeable (Cm a Inlines),
+                       Rangeable (Cm a Blocks))
+                   => ReaderOptions -> [Tok] -> Either ParseError (Cm a Blocks)
+parseUnspecialized opts toks =
+  runIdentity (parseCommonmarkWith (specFor opts) toks)
+{-# OPAQUE parseUnspecialized #-}
 
 handleGfmMathBlock :: Block -> Block
 handleGfmMathBlock (CodeBlock ("",["math"],[]) raw) = Para [Math DisplayMath raw]
