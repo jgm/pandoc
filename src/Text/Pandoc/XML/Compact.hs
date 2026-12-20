@@ -23,6 +23,7 @@ module Text.Pandoc.XML.Compact
   , isElement
   , parseXMLContents
   , parseXMLElement
+  , parseXMLElementFromBytes
   , localName
   , elName
   , named
@@ -49,12 +50,15 @@ import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Char8 as BC
 import qualified Data.ByteString.Lazy as BL
 import Data.Char (isSpace)
-import Data.List (find)
+import Data.List (find, isPrefixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
+import qualified Data.Text.Encoding.Error as TEE
+import qualified Data.Text.Lazy as TL
+import qualified Data.Text.Lazy.Encoding as TLE
 import qualified Text.XML.Fast as X
 import Text.XML.Fast.Compact (Node, NodeKind(..), kind, isElement, children,
                               childElements, textT)
@@ -96,6 +100,27 @@ parseXMLElement t =
   case C.parseWith (parseOptions mempty) (prepareInput t) of
     Right doc -> Right (C.root doc)
     Left err -> Left (renderError err)
+
+-- | Like 'parseXMLElement', but for the bytes of an XML file, as
+-- stored in a zip archive. The parser decodes them itself, honouring a
+-- byte order mark and the encoding in the XML declaration (UTF-8,
+-- UTF-16, US-ASCII or ISO-8859-1), and reports invalid input as an
+-- error. A document that declares another encoding, or one that
+-- contradicts its bytes, is read as UTF-8 instead, with invalid bytes
+-- replaced.
+parseXMLElementFromBytes :: BL.ByteString -> Either Text Node
+parseXMLElementFromBytes bytes =
+  case C.parseWith (parseOptions mempty) (BL.toStrict bytes) of
+    Right doc -> Right (C.root doc)
+    Left err
+      | X.errorOffset err == 0
+      , any (`isPrefixOf` X.errorMessage err) encodingErrors ->
+          parseXMLElement (TL.toStrict (TLE.decodeUtf8With TEE.lenientDecode bytes))
+      | otherwise -> Left (renderError err)
+ where
+  encodingErrors = [ "unsupported encoding"
+                   , "document declares UTF-16"
+                   , "byte order or encoding contradicts" ]
 
 parseOptions :: M.Map Text Text -> X.ParseOptions
 parseOptions entityMap =

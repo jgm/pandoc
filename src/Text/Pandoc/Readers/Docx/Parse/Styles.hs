@@ -58,7 +58,7 @@ import Data.Text (Text)
 import Data.Maybe
 import Data.Coerce
 import Text.Pandoc.Readers.Docx.Util
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact.Element
 
 newtype CharStyleId   = CharStyleId T.Text
   deriving (Show, Eq, Ord, IsString, FromStyleId)

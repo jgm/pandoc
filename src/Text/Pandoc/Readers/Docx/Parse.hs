@@ -84,18 +84,19 @@ import Text.Parsec.Pos (initialPos)
 import Text.TeXMath (Exp)
 import Text.TeXMath.Readers.OMML (readOMML)
 import Text.Pandoc.Readers.Docx.Symbols (symbolMap, Font(..), textToFont)
-import Text.Pandoc.XML.Light
+import qualified Data.ByteString as BS
+import Data.Text.Encoding (decodeUtf8)
+import Text.Pandoc.XML.Compact.Element
     ( filterChild,
       findElement,
       strContent,
       showElement,
       findAttr,
-      filterChild,
+      findAttrBy,
       filterChildrenName,
       filterElementName,
       filterElements,
       filterElementsName,
-      lookupAttrBy,
       parseXMLElementFromBytes,
       elChildren,
       onlyElems,
@@ -165,7 +166,7 @@ reportSkipped ns element = do
               filterElements (\e -> isElem ns "w" "t" e || isElem ns "m" "t" e)
                 element
       name = elName element
-      tag = maybe "" (<> ":") (qPrefix name) <> qName name
+      tag = decodeUtf8 $ maybe "" (<> ":") (qPrefix name) <> qName name
       snippet | T.length txt > 40 = T.take 40 txt <> "..."
               | otherwise = txt
   unless (T.null txt) $ do
@@ -759,7 +760,8 @@ elemToTextWidth docElem = do
   gutter <- findAttrByName ns "w" "gutter" pgMar >>= safeRead
   return $ pgWidth - (leftMargin + rightMargin + gutter)
 
-elemToNotes :: NameSpaces -> Text -> Element -> Maybe (M.Map T.Text Element)
+elemToNotes :: NameSpaces -> BS.ByteString -> Element
+            -> Maybe (M.Map T.Text Element)
 elemToNotes ns notetype element
   | isElem ns "w" (notetype <> "s") element =
       let pairs = mapMaybe
@@ -1599,14 +1601,15 @@ stripCaptionLabel els =
        else filter isBookmark befores <> dropNumber afters
   where
     (befores, afters) = break isNumberElt els
-    isBookmark (Element name _ _ _) =
-      qName name == "bookmarkStart" || qName name == "bookmarkEnd"
+    isBookmark el = let name = elName el
+                    in  qName name == "bookmarkStart" || qName name == "bookmarkEnd"
     -- A w:fldSimple carries the number as its result: drop it with the label.
     dropNumber (el:rest) | qName (elName el) == "fldSimple" = rest
     dropNumber rest = rest
-    isNumberElt el@(Element name attribs _ _) =
+    isNumberElt el =
+       let name = elName el in
        (qName name == "fldSimple" &&
-             case lookupAttrBy ((== "instr") . qName) attribs of
+             case findAttrBy ((== "instr") . qName) el of
                Nothing -> False
                Just instr -> "Table" `elem` T.words instr ||
                              "Figure" `elem` T.words instr) ||
@@ -1628,8 +1631,9 @@ isNamespace primary secondary url =
    snakeToCamel "extended-properties" = "extendedProperties"
    snakeToCamel x = x
 
-matchQName :: Text -> Text -> Maybe Text -> Text -> QName -> Bool
+matchQName :: Text -> Text -> Maybe BS.ByteString -> BS.ByteString -> QName
+           -> Bool
 matchQName primary secondary mbprefix name (QName name' mbns' mbprefix') =
   name == name' &&
   (isNothing mbprefix || mbprefix' == mbprefix) &&
-  maybe True (isNamespace primary secondary) mbns'
+  maybe True (isNamespace primary secondary . decodeUtf8) mbns'

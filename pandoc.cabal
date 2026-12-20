@@ -855,6 +855,7 @@ library
                    Text.Pandoc.URI,
                    Text.Pandoc.XMLFormat,
                    Text.Pandoc.XML.Compact,
+                   Text.Pandoc.XML.Compact.Element,
                    Text.Pandoc.CSS,
                    Text.Pandoc.CSV,
                    Text.Pandoc.RoffChar,
