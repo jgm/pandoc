@@ -24,11 +24,12 @@ import Control.Monad (guard, liftM, liftM2, mplus)
 import Control.Monad.Except (throwError)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BL
+import Data.List (find)
 import qualified Data.Text as T
 import Data.Text (Text)
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import qualified Data.Map as M (Map, elems, fromList, lookup)
-import Data.Maybe (mapMaybe)
+import Data.Maybe (listToMaybe, mapMaybe)
 import qualified Data.Text.Lazy as TL
 import qualified Data.Text.Lazy.Encoding as TL
 import Network.URI (unEscapeString, parseRelativeReference, URI(..))
@@ -188,11 +189,17 @@ getManifest archive = do
   docElem <- parseXMLDocE metaEntry
   let namespaces = mapMaybe attrToNSPair (elAttribs docElem)
   ns <- mkE "xmlns not in namespaces" (lookup "xmlns" namespaces)
-  as <- fmap (map attrToPair . elAttribs)
-    (findElementE (QName "rootfile" (Just (encodeUtf8 ns)) Nothing) docElem)
-  manifestFile <- T.unpack <$> mkE "Root not found" (lookup "full-path" as)
+  let rootfileQName = QName "rootfile" (Just (encodeUtf8 ns)) Nothing
+      rootfiles = filterElementsName (== rootfileQName) docElem
+      isPackageRootfile e =
+        fmap (T.toLower . T.strip) (findAttr (emptyName "media-type") e) ==
+          Just "application/oebps-package+xml"
+  as <- fmap (map attrToPair . elAttribs) $
+    mkE "Root not found" $
+      find isPackageRootfile rootfiles `mplus` listToMaybe rootfiles
+  manifestFile <- T.unpack <$>
+    mkE "Root file has no full-path attribute" (lookup "full-path" as)
   let rootdir = dropFileName manifestFile
-  --mime <- lookup "media-type" as
   manifest <- findEntryByPathE manifestFile archive
   (rootdir,) <$> parseXMLDocE manifest
 
