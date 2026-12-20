@@ -17,11 +17,11 @@ module Text.Pandoc.Readers.ODT.Generic.Namespaces
   , NameSpaceID(..)
   ) where
 
+import qualified Data.ByteString as B
 import qualified Data.Map as M
-import Data.Text (Text)
 
 --
-type NameSpaceIRI          = Text
+type NameSpaceIRI          = B.ByteString
 
 --
 type NameSpaceIRIs     nsID = M.Map nsID NameSpaceIRI
@@ -39,10 +39,7 @@ class (Eq nsID, Ord nsID) => NameSpaceID nsID where
   getIRI           :: nsID
                       -> NameSpaceIRIs nsID
                       -> Maybe NameSpaceIRI
-  -- | The root element of an XML document has a namespace, too, and the
-  -- "XML.Light-parser" is eager to remove the corresponding namespace
-  -- attribute.
-  -- As a result, at least this root namespace must be provided.
+  -- | Namespaces known before any declarations are read.
   getInitialIRImap :: NameSpaceIRIs nsID
 
   getIRI           = M.lookup

@@ -47,6 +47,8 @@ module Text.Pandoc.XML.Compact.Element
   , filterElements
   , filterElementsName
   , showElement
+  , showElementInNamespace
+  , parseXMLElement
   ) where
 
 import qualified Data.ByteString as B
@@ -232,6 +234,11 @@ splitName n = case BC.elemIndex ':' n of
 parseXMLElementFromBytes :: BL.ByteString -> Either Text Element
 parseXMLElementFromBytes = fmap fromNode . XC.parseXMLElementFromBytes
 
+-- | Parse an XML document (see 'XC.parseXMLElement') into its root
+-- element.
+parseXMLElement :: Text -> Either Text Element
+parseXMLElement = fmap fromNode . XC.parseXMLElement
+
 -- | The child elements.
 elChildren :: Element -> [Element]
 elChildren e = [ x | Elem x <- elContent e ]
@@ -305,13 +312,29 @@ filterElementsName p = filterElements (p . elName)
 -- | Render the element as XML, with its names as written. Namespace
 -- declarations outside the element are not added.
 showElement :: Element -> Text
-showElement =
-  TE.decodeUtf8 . BL.toStrict . BB.toLazyByteString .
-    X.renderElementBuilder . toDOM
+showElement = renderDOM . toDOM
+
+-- | Like 'showElement', but declare the given namespace as the
+-- default namespace of the element, replacing any declaration of it
+-- there.
+showElementInNamespace :: B.ByteString -> Element -> Text
+showElementInNamespace uri e =
+  case toDOM e of
+    X.Element name attrs kids ->
+      renderDOM $ X.Element name
+        (X.Attribute "xmlns" uri : filter ((/= "xmlns") . X.attrName) attrs)
+        kids
+
+renderDOM :: X.Element -> Text
+renderDOM =
+  TE.decodeUtf8 . BL.toStrict . BB.toLazyByteString . X.renderElementBuilder
+
+-- | The element in fast-xml's ordinary DOM, with its names as written.
+toDOM :: Element -> X.Element
+toDOM e =
+  let q = elName e
+      name = maybe (qName q) (\p -> p <> ":" <> qName q) (qPrefix q)
+  in  X.Element name (C.attributes (elNode e)) (map node (elContent e))
  where
-  toDOM e =
-    let q = elName e
-        name = maybe (qName q) (\p -> p <> ":" <> qName q) (qPrefix q)
-    in  X.Element name (C.attributes (elNode e)) (map node (elContent e))
-  node (Elem e) = X.NodeElement (toDOM e)
+  node (Elem e') = X.NodeElement (toDOM e')
   node (Text n) = X.NodeText (C.text n)

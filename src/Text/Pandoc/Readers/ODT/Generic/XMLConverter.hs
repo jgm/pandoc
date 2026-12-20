@@ -54,12 +54,14 @@ import Control.Monad ( filterM, foldM )
 import Control.Monad.Except ( ExceptT, runExceptT, throwError, catchError )
 import Control.Monad.State ( State, evalState, get, gets, put, modify )
 
+import qualified Data.ByteString as B
 import qualified Data.Map as M
 import Data.Text (Text)
+import Data.Text.Encoding (encodeUtf8)
 import Data.Default
 import Data.Maybe
 
-import qualified Text.Pandoc.XML.Light as XML
+import qualified Text.Pandoc.XML.Compact.Element as XML
 
 import Text.Pandoc.Readers.ODT.Generic.Namespaces
 import Text.Pandoc.Readers.ODT.Generic.Utils
@@ -69,11 +71,11 @@ import Text.Pandoc.Readers.ODT.Generic.Fallible
 --  Basis types for readability
 --------------------------------------------------------------------------------
 
-type ElementName           = Text
-type AttributeName         = Text
+type ElementName           = B.ByteString
+type AttributeName         = B.ByteString
 type AttributeValue        = Text
 
-type NameSpacePrefix       = Text
+type NameSpacePrefix       = B.ByteString
 
 --------------------------------------------------------------------------------
 -- Converter state
@@ -186,7 +188,7 @@ readNSattributes = do
       where nsAttribs    = mapMaybe readNSattr
                                     (XML.elAttribs $ currentElement startState)
             readNSattr (XML.Attr (XML.QName name _ (Just "xmlns")) iri)
-                         = Just (name, iri)
+                         = Just (name, encodeUtf8 iri)
             readNSattr _ = Nothing
     addNS state (prefix, iri) = updateState
                                 <$> getNamespaceID iri (namespaceIRIs state)

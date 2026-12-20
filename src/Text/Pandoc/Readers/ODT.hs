@@ -14,8 +14,9 @@ Entry point to the odt reader.
 module Text.Pandoc.Readers.ODT ( readODT, readFODT ) where
 
 import Codec.Archive.Zip
-import Text.Pandoc.XML.Light
-import qualified Text.Pandoc.XML.Light as XML
+import Text.Pandoc.XML.Compact.Element
+  (Element, parseXMLElement, parseXMLElementFromBytes)
+import qualified Text.Pandoc.XML.Compact.Element as XML
 import Text.Pandoc.Walk
 
 import Data.Char (isDigit)
@@ -27,7 +28,6 @@ import Control.Monad (unless)
 import Control.Monad.Except (throwError)
 
 import qualified Data.Text as T
-import qualified Data.Text.Lazy as TL
 
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import qualified Text.Pandoc.Class.PandocMonad as P
@@ -62,7 +62,7 @@ readFODT :: (PandocMonad m, ToSources a)
          -> m Pandoc
 readFODT opts inp = do
   root <- either (throwError . PandocXMLError "") pure
-            (parseXMLElement (TL.fromStrict (sourcesToText (toSources inp))))
+            (parseXMLElement (sourcesToText (toSources inp)))
   case elementToODT opts root of
     Right (doc, mb) -> do
       P.setMediaBag mb

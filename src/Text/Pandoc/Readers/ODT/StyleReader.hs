@@ -51,7 +51,7 @@ import qualified Data.Text as T
 import qualified Data.Set as S
 import Numeric (readHex)
 
-import qualified Text.Pandoc.XML.Light as XML
+import qualified Text.Pandoc.XML.Compact.Element as XML
 
 import Text.Pandoc.Shared (safeRead, tshow)
 
@@ -471,7 +471,7 @@ readStrikeThroughMode :: StyleReader (Maybe UnderlineMode)
 readStrikeThroughMode = readLineMode "text-line-through-mode"
                                      "text-line-through-style"
 
-readLineMode :: Text -> Text -> StyleReader (Maybe UnderlineMode)
+readLineMode :: ElementName -> ElementName -> StyleReader (Maybe UnderlineMode)
 readLineMode modeAttr styleAttr = do
   isUL <- searchAttr  NsStyle styleAttr False isLinePresent
   mode <- lookupAttr' NsStyle  modeAttr

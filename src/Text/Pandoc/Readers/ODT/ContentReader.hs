@@ -36,7 +36,8 @@ import Data.Maybe
 import Data.Monoid (Alt (..))
 
 import Text.TeXMath (readMathML, writeTeX)
-import qualified Text.Pandoc.XML.Light as XML
+import qualified Text.Pandoc.XML.Compact.Element as XML
+import Text.Pandoc.XML.Compact (textT)
 
 import Text.Pandoc.Builder hiding (underline)
 import Text.Pandoc.ImageSize (ImageType(..), imageType)
@@ -603,9 +604,9 @@ matchSmushedChildBlocks' ls = unCombiningBlocks <$> matchContent' ls
 -- | Open Document allows several consecutive spaces if they are marked up.
 -- Text content of the current element is read with this fallback converter.
 read_plain_text :: XML.Content -> ODTReader Inlines
-read_plain_text (XML.Text cData) = spacesOrText (collapseSpaces t) (text t)
+read_plain_text (XML.Text node) = spacesOrText (collapseSpaces t) (text t)
   where
-    t = XML.cdData cData
+    t = textT node
     -- ODF collapses each run of white space in character data to a
     -- single space.
     collapseSpaces = T.concat
@@ -1077,7 +1078,7 @@ read_frame_mathml obj = do
     if T.null href
        then -- a flat OpenDocument file has to embed the formula in the
             -- draw:object itself
-            return $ XML.showElement . addMathMLNamespace <$> findMathML obj
+            return $ showMathML <$> findMathML obj
        else do
          -- note that pandoc's own odt writer uses a trailing slash
          let dir = T.dropWhileEnd (== '/') $
@@ -1095,17 +1096,12 @@ read_frame_mathml obj = do
 findMathML :: XML.Element -> Maybe XML.Element
 findMathML = XML.filterElementName ((== "math") . XML.qName)
 
--- | XML.Light carries namespace prefixes literally and does not
--- synthesise declarations, so the declaration of the MathML namespace
--- may have been left behind on the root of the flat file.
-addMathMLNamespace :: XML.Element -> XML.Element
-addMathMLNamespace el =
-  el{ XML.elAttribs =
-        XML.Attr (XML.QName "xmlns" Nothing Nothing)
-                 "http://www.w3.org/1998/Math/MathML"
-        : filter (not . isDefaultNS . XML.attrKey) (XML.elAttribs el) }
- where
-  isDefaultNS qn = XML.qName qn == "xmlns" && isNothing (XML.qPrefix qn)
+-- | Render the MathML of a formula. Names are rendered as written,
+-- without the declarations outside the element, so the declaration of
+-- the MathML namespace may have been left behind on the root of the
+-- flat file: it is added to the @math@ element.
+showMathML :: XML.Element -> T.Text
+showMathML = XML.showElementInNamespace "http://www.w3.org/1998/Math/MathML"
 
 read_frame_text_box :: XML.Element -> ODTReader (FirstMatch Inlines)
 read_frame_text_box box = do
