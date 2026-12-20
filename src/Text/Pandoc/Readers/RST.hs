@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fspecialise-aggressively #-}
 {-# LANGUAGE FlexibleContexts    #-}
 {-# LANGUAGE OverloadedStrings   #-}
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -34,6 +35,7 @@ import Text.Printf (printf)
 import Text.Pandoc.Builder (Blocks, Inlines, fromList, setMeta, trimInlines)
 import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Class (PandocMonad, readFileFromDirs, fetchItem, getTimestamp)
+import Text.Pandoc.Class.PandocIO (PandocIO)
 import Text.Pandoc.CSV (CSVOptions (..), defaultCSVOptions, parseCSV)
 import Text.Pandoc.Definition
 import Text.Pandoc.Error
@@ -57,6 +59,7 @@ readRST :: (PandocMonad m, ToSources a)
         => ReaderOptions -- ^ Reader options
         -> a
         -> m Pandoc
+{-# SPECIALIZE readRST :: ToSources a => ReaderOptions -> a -> PandocIO Pandoc #-}
 readRST opts s = do
   parsed <- readWithM parseRST def{ stateOptions = opts }
                (ensureFinalNewlines 2 (toSources s))

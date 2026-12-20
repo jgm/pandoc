@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fexpose-all-unfoldings #-}
 {- |
    Module      : Text.Pandoc.Readers.Org.Parsing
    Copyright   : Copyright (C) 2014-2025 Albert Krewinkel
