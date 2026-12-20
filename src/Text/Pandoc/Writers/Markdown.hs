@@ -556,11 +556,10 @@ blockToMarkdown' opts (Header level attr inlines) = do
   let setext = level <= 2 && (writerSetextHeaders opts ||
                               (variant == Commonmark &&
                                hasLineBreaks inlines)) -- #11341
-  contents <- inlineListToMarkdown opts $
-                 (if variant == Commonmark && setext
-                     then id
-                     else -- ensure no newlines; see #3736
-                          walk lineBreakToSpace) $
+  -- Suppress breaks while writing the heading, not in notes rendered later.
+  let singleLine = not (variant == Commonmark && setext)
+  contents <- local (\env -> env{ envSingleLine = singleLine }) $
+                 inlineListToMarkdown opts $
                    if level == 1 && variant == PlainText &&
                       isEnabled Ext_gutenberg opts
                       then capitalize inlines
@@ -963,11 +962,6 @@ blockListToMarkdown opts blocks = do
         | isEnabled Ext_raw_html opts = RawBlock "html" "<!-- -->\n"
         | otherwise                   = RawBlock "markdown" "&nbsp;\n"
   mconcat <$> mapM (blockToMarkdown opts) (fixBlocks blocks)
-
-lineBreakToSpace :: Inline -> Inline
-lineBreakToSpace LineBreak = Space
-lineBreakToSpace SoftBreak = Space
-lineBreakToSpace x         = x
 
 removeBlankLinesInHTML :: Text -> Text
 removeBlankLinesInHTML = T.pack . go False . T.unpack

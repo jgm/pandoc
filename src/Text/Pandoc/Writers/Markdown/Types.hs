@@ -41,6 +41,7 @@ data WriterEnv = WriterEnv { envInList          :: Bool
                            , envRefShortcutable :: Bool
                            , envBlockLevel      :: Int
                            , envEscapeSpaces    :: Bool
+                           , envSingleLine      :: Bool
                            }
 
 data MarkdownVariant =
@@ -56,6 +57,7 @@ instance Default WriterEnv
                         , envRefShortcutable = True
                         , envBlockLevel      = 0
                         , envEscapeSpaces    = False
+                        , envSingleLine      = False
                         }
 
 data WriterState = WriterState { stNotes   :: Notes
