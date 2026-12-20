@@ -9,8 +9,6 @@ packages:
 - 'pandoc-lua-engine'
 - 'pandoc-server'
 extra-deps:
-- git: https://github.com/jgm/unicode-collation.git
-  commit: 628682bbefc0d6e67453e296383f7f4e6865c12c
 - insert-ordered-containers-0.4
 - hslua-2.5.0
 - hslua-module-doclayout-1.2.1.1
@@ -31,6 +29,7 @@ extra-deps:
 - yamlet-1.0.0.2
 - yamlet-aeson-1.0.0.1
 - ipynb-0.3
+- unicode-collation-0.1.4
 - git: https://github.com/jgm/typst-hs.git
   commit: f0c4dc9bc890178ed2dbab31bce372927b378062
 - citeproc-0.14.3
