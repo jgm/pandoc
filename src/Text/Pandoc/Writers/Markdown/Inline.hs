@@ -620,22 +620,21 @@ inlineToMarkdown opts il@(RawInline f str) = do
 
 inlineToMarkdown opts LineBreak = do
   variant <- asks envVariant
-  if variant == PlainText || isEnabled Ext_hard_line_breaks opts
-     then return cr
-     else return $
-          if variant == Commonmark || isEnabled Ext_escaped_line_breaks opts
-             then "\\" <> cr
-             else "  " <> cr
+  singleLine <- asks envSingleLine
+  let br
+        | variant == PlainText || isEnabled Ext_hard_line_breaks opts = cr
+        | variant == Commonmark || isEnabled Ext_escaped_line_breaks opts =
+            "\\" <> cr
+        | otherwise = "  " <> cr
+  if singleLine then inlineToMarkdown opts Space else return br
 inlineToMarkdown _ Space = do
   escapeSpaces <- asks envEscapeSpaces
   return $ if escapeSpaces then "\\ " else space
 inlineToMarkdown opts SoftBreak = do
-  escapeSpaces <- asks envEscapeSpaces
-  let space' = if escapeSpaces then "\\ " else space
-  return $ case writerWrapText opts of
-                WrapNone     -> space'
-                WrapAuto     -> space'
-                WrapPreserve -> cr
+  singleLine <- asks envSingleLine
+  if writerWrapText opts == WrapPreserve && not singleLine
+     then return cr
+     else inlineToMarkdown opts Space
 inlineToMarkdown opts (Cite [] lst) = inlineListToMarkdown opts lst
 inlineToMarkdown opts (Cite (c:cs) lst)
   | not (isEnabled Ext_citations opts) = inlineListToMarkdown opts lst
