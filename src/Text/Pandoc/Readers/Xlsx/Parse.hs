@@ -37,7 +37,7 @@ import Text.Pandoc.Readers.OOXML.Charts (Chart, readChart)
 import Text.Pandoc.Readers.OOXML.Shared
 import Text.Pandoc.Readers.Xlsx.Cells
 import Text.Pandoc.Shared (collapseFilePath)
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact.Element
 import Text.Read (readMaybe)
 
 -- | Sheet identifier

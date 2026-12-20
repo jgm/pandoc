@@ -31,13 +31,14 @@ module Text.Pandoc.Readers.OOXML.Shared
   , drawingMLText
   ) where
 
+import qualified Data.ByteString as B
 import qualified Data.Map as M
 import qualified Data.Text as T
 import Data.Text (Text)
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact.Element
 
--- | Type alias for namespace mappings
-type NameSpaces = M.Map Text Text
+-- | Namespace prefixes and their URIs.
+type NameSpaces = M.Map B.ByteString B.ByteString
 
 -- | English Metric Units per inch
 -- 1 inch = 914400 EMUs (used in OOXML for dimensions)
@@ -52,47 +53,47 @@ emuToInches n = fromIntegral n / fromIntegral emusPerInch
 inchesToEmu :: Double -> Integer
 inchesToEmu n = round (n * fromIntegral emusPerInch)
 
--- | Extract namespace declarations from element attributes
+-- | The namespaces declared (with prefixes) on an element.
 elemToNameSpaces :: Element -> NameSpaces
-elemToNameSpaces = foldr (\(Attr qn val) ->
-                            case qn of
-                              QName s _ (Just "xmlns") -> M.insert s val
-                              _ -> id) mempty . elAttribs
+elemToNameSpaces = elDeclared
 
 -- | Create a qualified name from namespace map, prefix, and local name
-elemName :: NameSpaces -> Text -> Text -> QName
+elemName :: NameSpaces -> B.ByteString -> B.ByteString -> QName
 elemName ns prefix name =
   QName name
         (M.lookup prefix ns)
-        (if T.null prefix then Nothing else Just prefix)
+        (if B.null prefix then Nothing else Just prefix)
 
 -- | Check if element matches namespace prefix and local name
-isElem :: NameSpaces -> Text -> Text -> Element -> Bool
+isElem :: NameSpaces -> B.ByteString -> B.ByteString -> Element -> Bool
 isElem ns prefix name element =
-  let ns' = ns <> elemToNameSpaces element
-  in  qName (elName element) == name &&
-      qURI (elName element) == M.lookup prefix ns'
+  qName (elName element) == name &&
+  qURI (elName element) == M.lookup prefix (ns <> elemToNameSpaces element)
 
 -- | Find first child element matching namespace and name
-findChildByName :: NameSpaces -> Text -> Text -> Element -> Maybe Element
+findChildByName :: NameSpaces -> B.ByteString -> B.ByteString -> Element
+                -> Maybe Element
 findChildByName ns pref name el =
   let ns' = ns <> elemToNameSpaces el
   in  findChild (elemName ns' pref name) el
 
 -- | Find all children matching namespace and name
-findChildrenByName :: NameSpaces -> Text -> Text -> Element -> [Element]
+findChildrenByName :: NameSpaces -> B.ByteString -> B.ByteString -> Element
+                   -> [Element]
 findChildrenByName ns pref name el =
   let ns' = ns <> elemToNameSpaces el
   in  findChildren (elemName ns' pref name) el
 
 -- | Find element anywhere in descendants matching namespace and name
-findElementByName :: NameSpaces -> Text -> Text -> Element -> Maybe Element
+findElementByName :: NameSpaces -> B.ByteString -> B.ByteString -> Element
+                  -> Maybe Element
 findElementByName ns pref name el =
   let ns' = ns <> elemToNameSpaces el
   in  findElement (elemName ns' pref name) el
 
 -- | Find attribute value by namespace prefix and name
-findAttrByName :: NameSpaces -> Text -> Text -> Element -> Maybe Text
+findAttrByName :: NameSpaces -> B.ByteString -> B.ByteString -> Element
+               -> Maybe Text
 findAttrByName ns pref name el =
   let ns' = ns <> elemToNameSpaces el
   in  findAttr (elemName ns' pref name) el

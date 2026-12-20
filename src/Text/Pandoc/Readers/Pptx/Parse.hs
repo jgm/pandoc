@@ -19,6 +19,7 @@ module Text.Pandoc.Readers.Pptx.Parse
   ) where
 
 import Codec.Archive.Zip (Archive, Entry, findEntryByPath, fromEntry)
+import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as B
 import Data.List (find)
 import Data.Maybe (mapMaybe)
@@ -28,7 +29,7 @@ import System.FilePath (splitFileName)
 import qualified System.FilePath.Posix as Posix
 import Text.Pandoc.Readers.OOXML.Shared
 import Text.Pandoc.Shared (collapseFilePath)
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact.Element
 import Text.Read (readMaybe)
 
 -- | Slide identifier
@@ -164,7 +165,7 @@ extractSlideRef ns (idx, sldIdElem) = do
   return (SlideId idx, relId)
 
 -- | Safe read attribute as Integer (with default of 0)
-readAttrInt :: Text -> Element -> Integer
+readAttrInt :: BS.ByteString -> Element -> Integer
 readAttrInt attrName el =
   case findAttr (unqual attrName) el of
     Just str -> case readMaybe (T.unpack str) of

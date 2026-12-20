@@ -24,7 +24,7 @@ import Data.Text (Text)
 import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Definition
 import Text.Pandoc.Readers.OOXML.Shared
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact.Element
 
 -- | SmartArt diagram data
 data PptxDiagram = PptxDiagram

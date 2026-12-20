@@ -21,6 +21,7 @@ import qualified Data.Map as M
 import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Text as T
 import Data.Text (Text)
+import Data.Text.Encoding (encodeUtf8)
 import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import Text.Pandoc.Definition
@@ -29,7 +30,7 @@ import Text.Pandoc.Readers.OOXML.Shared
 import Text.Pandoc.Readers.Pptx.Parse
 import Text.Pandoc.Readers.Pptx.Shapes
 import Text.Pandoc.Shared (stringify)
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact.Element
 
 -- | Convert Pptx intermediate representation to Pandoc AST
 pptxToOutput :: PandocMonad m => ReaderOptions -> Pptx -> m (Meta, [Block])
@@ -154,7 +155,8 @@ resolveAlternateContent = resolve mempty
       isMce "Choice" branch &&
       all (\prefix -> M.lookup prefix (elemToNameSpaces branch <> ns)
                          `elem` map Just understoodNamespaces)
-          (T.words $ fromMaybe "" $ findAttr (unqual "Requires") branch)
+          (map encodeUtf8 $ T.words $ fromMaybe "" $
+             findAttr (unqual "Requires") branch)
     isMce name el =
       qName (elName el) == name &&
       qURI (elName el) ==

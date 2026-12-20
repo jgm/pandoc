@@ -25,6 +25,9 @@ module Text.Pandoc.XML.Compact.Element
   ( Element(..)
   , Content(..)
   , QName(..)
+  , Attr(..)
+  , unqual
+  , elAttribs
   , Scope
   , fromNode
   , parseXMLElementFromBytes
@@ -82,6 +85,21 @@ instance Ord QName where
               (Nothing, Nothing) -> compare (qPrefix q1) (qPrefix q2)
               (u1, u2)           -> compare u1 u2
       x  -> x
+
+-- | A name without a namespace or prefix.
+unqual :: B.ByteString -> QName
+unqual n = QName n Nothing Nothing
+
+-- | An attribute, with its name resolved.
+data Attr = Attr { attrKey :: !QName
+                 , attrVal :: !Text
+                 }
+  deriving Show
+
+-- | The attributes of an element, in document order.
+elAttribs :: Element -> [Attr]
+elAttribs e = [ Attr (attrName e k) (TE.decodeUtf8 v)
+              | X.Attribute k v <- C.attributes (elNode e) ]
 
 -- | The namespaces in scope, with the names used in the document
 -- resolved in them. Each name is resolved once per scope, when it is

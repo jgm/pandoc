@@ -27,6 +27,7 @@ module Text.Pandoc.Readers.Pptx.Shapes
   ) where
 
 import Codec.Archive.Zip (Archive, findEntryByPath, fromEntry)
+import qualified Data.ByteString.Char8 as BC
 import qualified Data.ByteString.Lazy as B
 import Data.Char (isSpace)
 import Data.List (find, groupBy)
@@ -44,7 +45,7 @@ import Text.Pandoc.Readers.OOXML.Charts
 import Text.Pandoc.Readers.Pptx.SmartArt
 import Text.Pandoc.Shared (collapseFilePath)
 import Text.Pandoc.Walk (walk)
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact.Element
 import Text.TeXMath (writeTeX)
 import Text.TeXMath.Readers.OMML (readOMML)
 import qualified System.FilePath.Posix as Posix
@@ -396,7 +397,7 @@ inheritedBullets layout master shape level =
         , textStyle (styleFor phType) ]
       Nothing -> [textStyle "otherStyle"]
   where
-    lvlName = "lvl" <> T.pack (show (level + 1)) <> "pPr"
+    lvlName = "lvl" <> BC.pack (show (level + 1)) <> "pPr"
     child name el = find ((== name) . qName . elName) (elChildren el)
     lstLevel sp = child "txBody" sp >>= child "lstStyle" >>= child lvlName
     textStyle name = master >>= child "txStyles" >>= child name >>=

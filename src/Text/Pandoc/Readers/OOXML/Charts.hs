@@ -19,15 +19,17 @@ module Text.Pandoc.Readers.OOXML.Charts
   ) where
 
 import Codec.Archive.Zip (Archive, findEntryByPath, fromEntry)
+import qualified Data.ByteString as BS
 import Data.List (find, nub, transpose)
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import qualified Data.Text as T
 import Data.Text (Text)
+import Data.Text.Encoding (decodeUtf8)
 import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Definition
 import Text.Pandoc.Readers.OOXML.Shared
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Compact.Element
 import Text.Read (readMaybe)
 
 -- | A chart's data, as cached in its chart part
@@ -52,7 +54,7 @@ readChart archive path = do
   chart <- maybe (Left "Missing c:chart") Right $ child "chart" chartSpace
   plotArea <- maybe (Left "Missing c:plotArea") Right $
               child "plotArea" chart
-  let plots = filter (("Chart" `T.isSuffixOf`) . qName . elName)
+  let plots = filter (("Chart" `BS.isSuffixOf`) . qName . elName)
                      (elChildren plotArea)
       series = zipWith parseSeries [1..] (concatMap (children "ser") plots)
       title = maybe "" titleText (child "title" chart)
@@ -60,7 +62,8 @@ readChart archive path = do
      then Left "Chart has no cached values"
      else Right Chart
             { chartTitle = title
-            , chartTypes = nub $ map (T.dropEnd 5 . qName . elName) plots
+            , chartTypes = nub $ map (T.dropEnd 5 . decodeUtf8 . qName . elName)
+                                     plots
             , chartSeries = series
             }
 
@@ -163,8 +166,8 @@ chartToBlocks chart =
             (TableFoot nullAttr [])
 
 -- Chart elements are matched by local name, as the c prefix can vary.
-child :: Text -> Element -> Maybe Element
+child :: BS.ByteString -> Element -> Maybe Element
 child name = find ((== name) . qName . elName) . elChildren
 
-children :: Text -> Element -> [Element]
+children :: BS.ByteString -> Element -> [Element]
 children name = filter ((== name) . qName . elName) . elChildren
