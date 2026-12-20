@@ -19,6 +19,7 @@ import qualified Text.Pandoc.Class as P
 import Text.Pandoc.MediaBag (MediaBag, mediaDirectory)
 import Text.Pandoc.Options
 import Text.Pandoc.Readers.EPUB
+import Text.Pandoc.Shared (stringify)
 
 getMediaBag :: FilePath -> IO MediaBag
 getMediaBag fp = do
@@ -67,6 +68,16 @@ epub2CoverBag = [("image/cover.jpg","image/jpeg",9713)]
 epub2NoCoverBag :: [(String, String, Int)]
 epub2NoCoverBag = []
 
+testRootfileSelection :: TestTree
+testRootfileSelection = testCase "PDF rootfile before OPF rootfile" $ do
+  bs <- BL.readFile "epub/rootfile-pdf-first.epub"
+  doc <- P.runIOorExplode $ readEPUB def bs
+  let text = stringify doc
+  assertBool "package title not read" $
+    T.pack "Pandoc EPUB Test" `T.isInfixOf` text
+  assertBool "spine content not read" $
+    T.pack "Pandoc EPUB2 Test" `T.isInfixOf` text
+
 tests :: [TestTree]
 tests =
   [ testGroup "EPUB Mediabag"
@@ -82,5 +93,8 @@ tests =
       (testMediaBag "epub/epub2_cover.epub" epub2CoverBag),
       testCase "EPUB2 no cover bag"
       (testMediaBag "epub/epub2_no_cover.epub" epub2NoCoverBag)
+    ]
+  , testGroup "EPUB rootfile selection"
+    [ testRootfileSelection
     ]
   ]
