@@ -3,6 +3,9 @@ set -e
 
 cabal update
 cabal clean
+# --ghc-option only reaches local packages; split the dependencies too,
+# so the linker can drop their unused code.
+printf 'package *\n  ghc-options: -split-sections -optc-Os\n' > cabal.project.local
 cabal freeze $CABALOPTS
 cat cabal.project.freeze
 cabal build $CABALOPTS --ghc-options="$GHCOPTS" pandoc-cli
