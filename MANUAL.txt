@@ -421,6 +421,24 @@ header when requesting a document from a URL:
     is not created by pandoc, so you will need to create it yourself
     if you want to make use of it.)
 
+    In this manual, `$DATADIR` denotes the user data directory, not
+    an environment variable. Common paths relative to it are:
+
+    - `filters/`: [JSON filters](#option--filter) and
+      [Lua filters](#option--lua-filter).
+    - `custom/`: [custom readers and writers](#custom-readers-and-writers).
+    - `defaults/`: [defaults files](#option--defaults).
+    - `metadata/`: [metadata files](#option--metadata-file).
+    - `templates/`: [custom templates](#option--template) and
+      [overrides of default templates](#templates).
+    - `csl/`: [citation styles](#option--csl) and
+      [citation abbreviations](#option--citation-abbreviations).
+    - `s5/default/`, `slidy/`, and `slideous/`:
+      [slide styling files](#styling-the-slides).
+
+    For the lookup order for each kind of file, see the corresponding
+    option or section.
+
     If the `PANDOC_DATA_DIRS` environment variable is set to a list
     of directories (separated by `:`, or `;` on Windows), these
     directories will be searched, in order, for data files not
