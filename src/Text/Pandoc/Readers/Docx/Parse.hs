@@ -537,7 +537,7 @@ elemToBodyParts ns element'
   = addSplitGroupCaptioned . splitMixedParagraphs
       <$> mapElemsD ns (elemToBodyPart ns) (elChildren element')
   | otherwise
-  = ((:[]) <$> elemToBodyPart ns element') `catchError` (\_ -> return [])
+  = mapElemsD ns (elemToBodyPart ns) [element']
 
 archiveToStyles :: Archive -> (CharStyleMap, ParStyleMap, TableStyleMap)
 archiveToStyles = archiveToStyles' getStyleId getStyleId getStyleId
