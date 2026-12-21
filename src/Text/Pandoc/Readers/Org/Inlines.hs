@@ -80,8 +80,11 @@ addToNotesTable note = do
 -- | Parse a single Org-mode inline element
 inline :: PandocMonad m => OrgParser m (F Inlines)
 inline = do
-  c <- lookAhead anyChar
-  (if isStrEnd c then inlineMarkup else inlineWord c)
+  mbc <- peekChar
+  (case mbc of
+     Nothing -> mzero
+     Just c | isStrEnd c -> inlineMarkup c
+            | otherwise -> inlineWord c)
     <* (guard =<< newlinesCountWithinLimits)
     <?> "inline"
  where
@@ -98,30 +101,30 @@ inline = do
     _ | isAlpha c -> plainLink <|> str
       | otherwise -> str
 
-  inlineMarkup = choice
-         [ whitespace
-         , linebreak
-         , cite
-         , footnote
-         , linkOrImage
-         , anchor
-         , inlineCodeBlock
-         , str
-         , endline
-         , subscript   -- takes precedence over underlined text
-         , superscript
-         , emphasizedText
-         , code
-         , math
-         , displayMath
-         , verbatim
-         , inlineLaTeX
-         , exportSnippet
-         , macro
-         , smartQuotes
-         , specialStrings
-         , symbol
-         ]
+  -- Dispatch on a character for which 'isStrEnd' holds.  Only the
+  -- parsers that can begin with that character are tried; 'symbol'
+  -- is the fallback.
+  inlineMarkup c = (case c of
+    ' '  -> whitespace
+    '\n' -> endline
+    '['  -> cite <|> footnote <|> linkOrImage
+    '<'  -> linkOrImage <|> anchor
+    '\\' -> linebreak <|> math <|> displayMath <|> inlineLaTeX
+              <|> specialStrings
+    '_'  -> subscript   -- takes precedence over underlined text
+              <|> emphasizedText
+    '^'  -> superscript
+    '$'  -> math <|> displayMath
+    '~'  -> code
+    '='  -> verbatim
+    '@'  -> exportSnippet
+    '{'  -> macro
+    '"'  -> smartQuotes
+    '\'' -> smartQuotes
+    '-'  -> specialStrings
+    '.'  -> specialStrings
+    _ | c == '*' || c == '/' || c == '+' -> emphasizedText
+      | otherwise -> mzero) <|> symbol
 
 -- | Read the rest of the input as inlines.
 inlines :: PandocMonad m => OrgParser m (F Inlines)

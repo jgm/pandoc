@@ -72,6 +72,7 @@ module Text.Pandoc.Readers.Org.Parsing
   , runParser
   , runParserT
   , getInput
+  , peekChar
   , char
   , letter
   , digit

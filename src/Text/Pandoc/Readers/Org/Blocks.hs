@@ -35,7 +35,7 @@ import Text.Pandoc.Shared (compactify, compactifyDL, safeRead, compactifyTable)
 
 import Control.Monad (foldM, guard, mzero, void)
 import Data.Bifunctor (bimap)
-import Data.Char (isAlphaNum, isDigit, isSpace)
+import Data.Char (isAlphaNum, isAsciiLower, isAsciiUpper, isDigit, isSpace)
 import Data.Default (Default)
 import Data.Functor (($>))
 import qualified Data.List as L
@@ -71,22 +71,39 @@ blocks :: PandocMonad m => OrgParser m (F Blocks)
 blocks = mconcat <$> manyTill block (void (lookAhead headerStart) <|> eof)
 
 block :: PandocMonad m => OrgParser m (F Blocks)
-block = choice [ mempty <$ blanklines
-               , table
-               , dynamicBlock
-               , orgBlock
-               , figure
-               , example
-               , genericDrawer
-               , include
-               , specialLine
-               , horizontalRule
-               , list
-               , latexFragment
-               , noteBlock
-               , rawOrgLine
-               , paraOrPlain
-               ] <?> "block"
+block = do
+  mbc <- peekChar
+  ((case mbc of
+      Just '\n' -> mempty <$ blanklines
+      Just '#'  -> table <|> dynamicBlock <|> orgBlock <|> figure <|> include
+                     <|> specialLine <|> rawOrgLine
+      Just '|'  -> table
+      Just '+'  -> table <|> list
+      Just '-'  -> horizontalRule <|> list
+      Just ':'  -> example <|> genericDrawer
+      Just '['  -> figure <|> noteBlock
+      Just '\\' -> latexFragment
+      Just c | c == ' ' || c == '\t' -> anyBlock
+             | isDigit c || isAsciiLower c || isAsciiUpper c -> list
+      _ -> mzero)
+    <|> paraOrPlain) <?> "block"
+ where
+  -- Most block starts may be preceded by spaces, so try everything.
+  anyBlock = choice [ mempty <$ blanklines
+                    , table
+                    , dynamicBlock
+                    , orgBlock
+                    , figure
+                    , example
+                    , genericDrawer
+                    , include
+                    , specialLine
+                    , horizontalRule
+                    , list
+                    , latexFragment
+                    , noteBlock
+                    , rawOrgLine
+                    ]
 
 
 -- | Parse a horizontal rule into a block element
