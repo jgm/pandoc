@@ -14,24 +14,22 @@ module Tests.Writers.ODT (tests) where
 
 import Data.Text (Text)
 import qualified Data.Text as T
-import qualified Data.Text.Lazy as TL
 import Test.Tasty
 import Test.Tasty.HUnit
 import Text.Pandoc
 import Text.Pandoc.Builder
-import qualified Text.Pandoc.XML.Light as XML
+import qualified Text.XML.Light as XML
 
 -- | The @xlink:href@ of every image in a flat OpenDocument file.  The
 -- local name is enough to match on, since the prefix is an artifact of
 -- the namespace declarations we happen to write.
 imageHrefs :: Text -> IO [Text]
 imageHrefs txt =
-  case XML.parseXMLElement (TL.fromStrict txt) of
-    Left msg    -> assertFailure $
-                     "flat OpenDocument output is not valid XML: "
-                     ++ T.unpack msg
-    Right root  -> return
-      [ href
+  case XML.parseXMLDoc (T.unpack txt) of
+    Nothing     -> assertFailure
+                     "flat OpenDocument output is not valid XML"
+    Just root   -> return
+      [ T.pack href
       | el        <- XML.filterElementsName ((== "image") . XML.qName) root
       , Just href <- [XML.findAttrBy ((== "href") . XML.qName) el]
       ]

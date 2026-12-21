@@ -24,8 +24,8 @@ import GHC.Generics
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import Text.Pandoc.Definition
 import Text.Pandoc.Options (WriterOptions (..))
-import Text.Pandoc.XML.Light
-import qualified Text.Pandoc.XML.Light as XML
+import Text.Pandoc.XML.Tree
+import qualified Text.Pandoc.XML.Tree as XML
 import Text.Pandoc.XMLFormat
 
 type PandocAttr = Text.Pandoc.Definition.Attr

@@ -34,7 +34,7 @@ import qualified Data.Text as T
 import Data.Text (Text)
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import qualified Text.Pandoc.UTF8 as UTF8
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Tree
 
 mknode :: Node t => Text -> [(Text,Text)] -> t -> Element
 mknode s attrs =

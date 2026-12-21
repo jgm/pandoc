@@ -1,7 +1,7 @@
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE OverloadedStrings #-}
 {- |
-   Module      : Text.Pandoc.XML.Light.Output
+   Module      : Text.Pandoc.XML.Tree.Output
    Copyright   : Copyright (C) 2007 Galois, Inc., 2021-2024 John MacFarlane
    License     : GNU GPL, version 2 or above
 
@@ -13,7 +13,7 @@
    This code is based on code from xml-light, released under the BSD3 license.
    We use a TextBuilder (from the text-builder package) instead of ShowS.
 -}
-module Text.Pandoc.XML.Light.Output
+module Text.Pandoc.XML.Tree.Output
   ( -- * Replacement for xml-light's Text.XML.Output
     ppTopElement
   , ppElement
@@ -35,7 +35,7 @@ import Data.List (intersperse)
 import Data.Text (Text)
 import qualified Data.Text as T
 import TextBuilder (TextBuilder, char, text, toText)
-import Text.Pandoc.XML.Light.Types
+import Text.Pandoc.XML.Tree.Types
 
 --
 -- duplicates functions from Text.XML.Output

@@ -62,7 +62,7 @@ import Text.Pandoc.Shared
 import Text.Pandoc.Walk
 import Text.Pandoc.Writers.Shared
 import Text.Pandoc.Writers.OOXML
-import Text.Pandoc.XML.Light as XML
+import Text.Pandoc.XML.Tree as XML
 import Text.Collate.Lang (renderLang, Lang(..))
 
 {-# SPECIALIZE writeDocx :: WriterOptions -> Pandoc -> PandocIO BL.ByteString #-}

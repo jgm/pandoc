@@ -51,8 +51,8 @@ import Text.Pandoc.UTF8 (fromStringLazy, fromTextLazy, toText)
 import Text.Pandoc.Walk
 import Text.Pandoc.Writers.OpenDocument (writeOpenDocument)
 import Text.Pandoc.XML
-import Text.Pandoc.XML.Light
-import qualified Text.Pandoc.XML.Light as XML
+import Text.Pandoc.XML.Tree
+import qualified Text.Pandoc.XML.Tree as XML
 import Text.TeXMath
 import qualified Text.XML.Light as XL
 import Network.URI (parseRelativeReference, URI(uriPath), isURI)

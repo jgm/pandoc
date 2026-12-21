@@ -63,7 +63,7 @@ import Text.Pandoc.Writers.Math
 import Text.Pandoc.Writers.Shared
 import Text.TeXMath
 import Text.Pandoc.Writers.OOXML
-import Text.Pandoc.XML.Light as XML
+import Text.Pandoc.XML.Tree as XML
 import Data.List (sortBy, intercalate, groupBy)
 
 -- from wml.xsd EG_RPrBase

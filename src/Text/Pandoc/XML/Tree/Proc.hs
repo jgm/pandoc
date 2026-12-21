@@ -1,6 +1,6 @@
 {-# LANGUAGE FlexibleInstances #-}
 {- |
-   Module      : Text.Pandoc.XML.Light.Proc
+   Module      : Text.Pandoc.XML.Tree.Proc
    Copyright   : Copyright (C) 2007 Galois, Inc., 2021-2024 John MacFarlane
    License     : GNU GPL, version 2 or above
 
@@ -10,7 +10,7 @@
 
    This code is taken from xml-light, released under the BSD3 license.
 -}
-module Text.Pandoc.XML.Light.Proc
+module Text.Pandoc.XML.Tree.Proc
   (
     -- * Replacement for xml-light's Text.XML.Proc
     strContent
@@ -38,7 +38,7 @@ module Text.Pandoc.XML.Light.Proc
 import Data.Text (Text)
 import Data.Maybe (listToMaybe)
 import Data.List(find)
-import Text.Pandoc.XML.Light.Types
+import Text.Pandoc.XML.Tree.Types
 
 --
 -- copied from xml-light Text.XML.Proc

@@ -1,7 +1,7 @@
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE DeriveDataTypeable #-}
 {- |
-   Module      : Text.Pandoc.XML.Light.Types
+   Module      : Text.Pandoc.XML.Tree.Types
    Copyright   : Copyright (C) 2007 Galois, Inc., 2021-2024 John MacFarlane
    License     : GNU GPL, version 2 or above
 
@@ -13,7 +13,7 @@
    It has been modified to use Text instead of String, and the fromXL*
    functions have been added.
 -}
-module Text.Pandoc.XML.Light.Types
+module Text.Pandoc.XML.Tree.Types
   ( -- * Basic types, duplicating those from xml-light but with Text
     -- instead of String
     Line

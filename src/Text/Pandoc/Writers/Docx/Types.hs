@@ -34,7 +34,7 @@ import Text.Pandoc.Definition
 import Text.Pandoc.MIME (MimeType)
 import Text.Pandoc.Writers.Docx.StyleMap
 import Text.Pandoc.Writers.OOXML
-import Text.Pandoc.XML.Light as XML
+import Text.Pandoc.XML.Tree as XML
 import qualified Data.ByteString as B
 import qualified Data.Map as M
 import qualified Data.Set as Set

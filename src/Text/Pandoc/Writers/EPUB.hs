@@ -59,7 +59,7 @@ import Text.Pandoc.UUID (getRandomUUID)
 import Text.Pandoc.Walk (query, walk, walkM)
 import Text.Pandoc.Writers.HTML (writeHtmlStringForEPUB)
 import Text.Printf (printf)
-import Text.Pandoc.XML.Light
+import Text.Pandoc.XML.Tree
 import Text.Pandoc.XML (escapeStringForXML)
 import Text.DocTemplates (FromContext(lookupContext), Context(..),
                           ToContext(toVal), Val(..))
@@ -179,7 +179,7 @@ getEPUBMetadata opts meta = do
   let md = metadataFromMeta opts meta
   elts <- case writerEpubMetadata opts of
             Nothing -> return []
-            Just t -> case parseXMLContents (TL.fromStrict t) of
+            Just t -> case parseXMLContents t of
                           Left msg -> throwError $
                             PandocXMLError "epub metadata" msg
                           Right ns -> return (onlyElems ns)
@@ -937,7 +937,7 @@ createNavEntry opts meta metadata
                                 [Plain $ walk clean title']))
                            (\_ -> return $ stringifyInlines title')
           let titElements = either (const []) id $
-                                  parseXMLContents (TL.fromStrict titRendered)
+                                  parseXMLContents titRendered
 
           return $ Just $ unode "li" !
                    [("id", "toc-li-" <> tshow n)] $

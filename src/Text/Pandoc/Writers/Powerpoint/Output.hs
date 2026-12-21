@@ -45,7 +45,7 @@ import Data.Time.Clock (UTCTime)
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds, posixSecondsToUTCTime)
 import Data.Traversable (for)
 import System.FilePath.Posix (splitDirectories, splitExtension, takeExtension, takeFileName)
-import Text.Pandoc.XML.Light as XML
+import Text.Pandoc.XML.Tree as XML
 import Text.Pandoc.Definition
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import Text.Pandoc.Error (PandocError(..))

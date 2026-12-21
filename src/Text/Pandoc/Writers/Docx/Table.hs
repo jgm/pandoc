@@ -59,8 +59,8 @@ import Text.Pandoc.Writers.GridTable
       Part(Part, partCellArray, partRowAttrs),
       RowIndex )
 import Text.Pandoc.Writers.OOXML ( mknode )
-import Text.Pandoc.XML.Light.Proc ( onlyElems )
-import Text.Pandoc.XML.Light.Types
+import Text.Pandoc.XML.Tree.Proc ( onlyElems )
+import Text.Pandoc.XML.Tree.Types
     ( Content(Elem), Element(elName), QName(qName) )
 import qualified Data.Text as T
 import qualified Text.Pandoc.Translations as Term
