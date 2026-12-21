@@ -320,20 +320,37 @@ inlineListToMarkdown opts ils = do
         isLinkOrSpan Span{} = True
         isLinkOrSpan _ = False
 
--- Remove breaking spaces that might cause bad wraps.
+-- Prevent wrapping that would put a dangerous token at the start of an
+-- emitted line, where it would be read back as a new block: a list
+-- marker as a (possibly nested) list, a lone '-' as a setext underline,
+-- a '>' as a block quote.  This can happen not only after an explicit
+-- line break but also when the writer's own wrapping moves the token to
+-- the start of the next line (#12275), so tokens at the end of the
+-- block need protection too.  We handle the problem by fusing the
+-- breaking space into the token's text node, making the space
+-- non-breaking.  Except for '>', which starts a block quote without
+-- needing trailing whitespace, the token must be standalone (followed
+-- by a breaking space or the end of the block); a marker directly
+-- followed by other text, such as the opening delimiter of emphasis,
+-- is harmless at a line start.
 avoidBadWraps :: Bool -> Doc Text -> Doc Text
 avoidBadWraps inListItem = go . toList
  where
   go [] = mempty
-  go (BreakingSpace : Text len t : BreakingSpace : xs)
-    = case T.uncons t of
+  go (BreakingSpace : Text len t : xs)
+    = let standalone = case xs of
+                             []                -> True
+                             (BreakingSpace:_) -> True
+                             _                 -> False
+      in case T.uncons t of
         Just (c,t')
-          | c == '>'
-             || ((c == '-' || c == '*' || c == '+') && T.null t')
-             || (inListItem && isOrderedListMarker t)
-             || (t == "1." || t == "1)")
-            -> Text (len + 1) (" " <> t) <> go (BreakingSpace : xs)
-        _   -> BreakingSpace <> Text len t <> go (BreakingSpace : xs)
+          | c == '>' ||
+            (standalone &&
+             ((c `elem` ['-', '*', '+'] && T.null t') ||
+              (inListItem && isOrderedListMarker t) ||
+              t `elem` ["1.", "1)"]))
+            -> Text (len + 1) (" " <> t) <> go xs
+        _   -> BreakingSpace <> Text len t <> go xs
   go (x:xs) = x <> go xs
 
   toList (Concat (Concat a b) c) = toList (Concat a (Concat b c))

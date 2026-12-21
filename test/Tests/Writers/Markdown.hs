@@ -2,7 +2,7 @@
 {-# OPTIONS_GHC -fno-warn-name-shadowing #-}
 module Tests.Writers.Markdown (tests) where
 
-import Data.Text (unpack)
+import Data.Text (Text, unpack)
 import Test.Tasty
 import Test.Tasty.HUnit (HasCallStack)
 import Tests.Helpers
@@ -20,6 +20,9 @@ markdown = unpack . purely (writeMarkdown defopts) . toPandoc
 
 markdownWithOpts :: (ToPandoc a) => WriterOptions -> a -> String
 markdownWithOpts opts x = unpack . purely (writeMarkdown opts) $ toPandoc x
+
+spacedWords :: [Text] -> Inlines
+spacedWords = mconcat . map (\w -> str w <> space)
 
 {-
   "my test" =: X =?> Y
@@ -69,6 +72,37 @@ tests = [ "indented code after list"
         , "lone ordered marker after linebreak in list item"
              =: orderedList [ plain (str "Lead:" <> linebreak <> str "3.") ]
              =?> "1.  Lead:\\\n    3\\."
+        , "ordered marker at end of wrapped line in list item (#12275)"
+             -- the writer's own wrap must not place the marker at the start
+             -- of a line, where it would be read back as a sublist
+             =: bulletList [ plain (spacedWords
+                                ["aaaa","bbbb","cccc","dddd","eeee","ffff",
+                                 "gggg","hhhh","iiii","jjjj","kkkk","llll",
+                                 "mmmm","nnnn"] <> str "0.") ]
+             =?> "- aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm\n  nnnn 0.\n"
+        , "ordered marker after soft break at end of line in list item (#12275)"
+             =: bulletList [ plain (spacedWords
+                                ["aaaa","bbbb","cccc","dddd","eeee","ffff",
+                                 "gggg","hhhh","iiii","jjjj","kkkk","llll",
+                                 "mmmm"] <>
+                               str "nnnn" <> softbreak <> str "0.") ]
+             =?> "- aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm\n  nnnn 0.\n"
+        , "lone hyphen at end of wrapped line (#12275)"
+             -- a line-start hyphen would be read back as a setext underline
+             =: para (spacedWords
+                        ["aaaaa","bbbbb","ccccc","ddddd","eeeee","fffff",
+                         "ggggg","hhhhh","iiiii","jjjjj","kkkkk","lllll"] <>
+                      str "-")
+             =?> "aaaaa bbbbb ccccc ddddd eeeee fffff ggggg hhhhh iiiii jjjjj kkkkk\nlllll -\n"
+        , "ordered marker at end of wrapped line outside list (#12275)"
+             -- outside a list item a wrapped line-start "0." is harmless:
+             -- an empty list item can't interrupt a paragraph, so this
+             -- round-trips without intervention
+             =: para (spacedWords
+                        ["aaaaa","bbbbb","ccccc","ddddd","eeeee","fffff",
+                         "ggggg","hhhhh","iiiii","jjjjj","kkkkk","lllll"] <>
+                      str "0.")
+             =?> "aaaaa bbbbb ccccc ddddd eeeee fffff ggggg hhhhh iiiii jjjjj kkkkk lllll\n0.\n"
         ] ++ [noteTests] ++ [shortcutLinkRefsTests]
 
 {-
