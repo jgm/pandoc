@@ -28,8 +28,10 @@ module Text.Pandoc.XML.Compact.Element
   , Attr(..)
   , unqual
   , elAttribs
+  , elNamespaces
   , Scope
   , fromNode
+  , findElementIn
   , parseXMLElementFromBytes
   , elChildren
   , onlyElems
@@ -102,6 +104,12 @@ data Attr = Attr { attrKey :: !QName
 elAttribs :: Element -> [Attr]
 elAttribs e = [ Attr (attrName e k) (TE.decodeUtf8 v)
               | X.Attribute k v <- C.attributes (elNode e) ]
+
+-- | The namespaces in scope at an element, including those declared
+-- on it: the default namespace, and the prefixes with their namespaces.
+elNamespaces :: Element
+             -> (Maybe B.ByteString, M.Map B.ByteString B.ByteString)
+elNamespaces e = (scDefault (elScope e), scPrefixes (elScope e))
 
 -- | The namespaces in scope, with the names used in the document
 -- resolved in them. Each name is resolved once per scope, when it is
@@ -176,6 +184,18 @@ element outer n =
           , elContent = [ c | ch <- C.children n, Just c <- [content ch] ]
           }
  where
+  (scope, prefixed) = enter outer n
+  content ch = case C.kind ch of
+    ElementNode -> Just (Elem (element scope ch))
+    TextNode -> Just (Text ch)
+    CDataNode -> Just (Text ch)
+    _ -> Nothing
+
+-- | The scope inside an element, given the scope around it, and the
+-- prefixes declared on the element.
+enter :: Scope -> Node -> (Scope, M.Map B.ByteString B.ByteString)
+enter outer n = (scope, prefixed)
+ where
   decls = [ a | a <- C.attributes n, isDecl (X.attrName a) ]
   prefixed = M.fromList [ (B.drop 6 k, v) | X.Attribute k v <- decls
                                           , k /= "xmlns" ]
@@ -187,11 +207,24 @@ element outer n =
     | k == "xmlns" = (if B.null v then Nothing else Just v, ps)
     | "xmlns:" `B.isPrefixOf` k = (d, M.insert (B.drop 6 k) v ps)
     | otherwise = (d, ps)
-  content ch = case C.kind ch of
-    ElementNode -> Just (Elem (element scope ch))
-    TextNode -> Just (Text ch)
-    CDataNode -> Just (Text ch)
-    _ -> Nothing
+
+-- | The first element whose name satisfies the predicate, in document
+-- order, starting with the root of a document. Unlike
+-- @'filterElementName' p . 'fromNode'@, this neither collects the
+-- names of the document first nor makes an 'Element' of each element
+-- it passes, so it is much cheaper for finding one element in a large
+-- document. Only the element found is made an 'Element', and its names
+-- are not shared with the rest of the document.
+findElementIn :: (QName -> Bool) -> Node -> Maybe Element
+findElementIn p = go (mkScope Nothing M.empty (Names S.empty S.empty))
+ where
+  go outer n =
+    let (scope, _) = enter outer n
+    in  if p (elementQName scope (C.name n))
+           then Just (element outer n)
+           else firstJust (go scope) (C.childElements n)
+  firstJust _ [] = Nothing
+  firstJust f (x:xs) = maybe (firstJust f xs) Just (f x)
 
 -- | Look up the resolved name in the scope's table, or resolve it.
 lookupName :: (Scope -> ML.Map B.ByteString QName)

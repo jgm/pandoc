@@ -53,6 +53,7 @@ import Text.Pandoc.Writers.OpenDocument (writeOpenDocument)
 import Text.Pandoc.XML
 import Text.Pandoc.XML.Tree
 import qualified Text.Pandoc.XML.Tree as XML
+import qualified Text.Pandoc.XML.Compact.Element as CE
 import Text.TeXMath
 import qualified Text.XML.Light as XL
 import Network.URI (parseRelativeReference, URI(uriPath), isURI)
@@ -539,11 +540,11 @@ referenceTextWidthPt :: WriterOptions -> Archive -> Maybe Double
 referenceTextWidthPt opts archive = do
   entry <- findEntryByPath "styles.xml" archive
   styles <- either (const Nothing) Just $
-    parseXMLElementFromBytes $ fromEntry entry
-  layout <- listToMaybe $ filterElementsName
-    ((== "page-layout-properties") . qName) styles
+    CE.parseXMLElementFromBytes $ fromEntry entry
+  layout <- CE.filterElementName
+    ((== "page-layout-properties") . CE.qName) styles
   let dim attrName = do
-        v <- findAttrBy ((== attrName) . qName) layout
+        v <- CE.findAttrBy ((== attrName) . CE.qName) layout
         d <- lengthToDim v
         Just $ 72 * inInch opts d
   pageWidth <- dim "page-width"

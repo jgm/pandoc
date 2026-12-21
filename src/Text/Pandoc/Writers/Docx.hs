@@ -63,6 +63,7 @@ import Text.Pandoc.Walk
 import Text.Pandoc.Writers.Shared
 import Text.Pandoc.Writers.OOXML
 import Text.Pandoc.XML.Tree as XML
+import qualified Text.Pandoc.XML.Compact.Element as CE
 import Text.Collate.Lang (renderLang, Lang(..))
 
 {-# SPECIALIZE writeDocx :: WriterOptions -> Pandoc -> PandocIO BL.ByteString #-}
@@ -534,17 +535,23 @@ isWmlNamespace qn =
 extractPageLayout :: PandocMonad m
                   => Archive -> Archive -> m (Maybe Element, Maybe Integer)
 extractPageLayout refArchive distArchive = do
-  parsedDoc <- parseXml refArchive distArchive "word/document.xml"
-  let wname f qn = isWmlNamespace qn && f (qName qn)
-  let mbsectpr = filterElementName (wname (=="sectPr")) parsedDoc
+  -- The document of a reference docx may be long, so it is only
+  -- searched, not converted to a tree: only the w:sectPr we keep is.
+  parsedDoc <- parseXmlNode refArchive distArchive "word/document.xml"
+  let isWml qn =
+        CE.qURI qn == Just
+          "http://schemas.openxmlformats.org/wordprocessingml/2006/main" ||
+        CE.qURI qn == Just "http://purl.oclc.org/ooxml/wordprocessingml/main"
+  let wname f qn = isWml qn && f (CE.qName qn)
+  let mbsectpr = CE.findElementIn (wname (=="sectPr")) parsedDoc
 
   -- Gets the template size
-  let mbpgsz = mbsectpr >>= filterElementName (wname (=="pgSz"))
-  let mbAttrSzWidth = mbpgsz >>= lookupAttrBy ((=="w") . qName) . elAttribs
+  let mbpgsz = mbsectpr >>= CE.filterElementName (wname (=="pgSz"))
+  let mbAttrSzWidth = mbpgsz >>= CE.findAttrBy ((=="w") . CE.qName)
 
-  let mbpgmar = mbsectpr >>= filterElementName (wname (=="pgMar"))
-  let mbAttrMarLeft = mbpgmar >>= lookupAttrBy ((=="left") . qName) . elAttribs
-  let mbAttrMarRight = mbpgmar >>= lookupAttrBy ((=="right") . qName) . elAttribs
+  let mbpgmar = mbsectpr >>= CE.filterElementName (wname (=="pgMar"))
+  let mbAttrMarLeft = mbpgmar >>= CE.findAttrBy ((=="left") . CE.qName)
+  let mbAttrMarRight = mbpgmar >>= CE.findAttrBy ((=="right") . CE.qName)
 
   -- Get the available area (converting the size and the margins to int and
   -- doing the difference
@@ -554,7 +561,7 @@ extractPageLayout refArchive distArchive = do
                          l <- mbAttrMarLeft >>= safeRead
                          pure $ w - r - l
 
-  return (mbsectpr, pgContentWidth)
+  return (fromCompactElement <$> mbsectpr, pgContentWidth)
 
 -- | Parse and augment relationships from reference.docx
 extractRelationships :: PandocMonad m

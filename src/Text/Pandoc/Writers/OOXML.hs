@@ -16,6 +16,8 @@ module Text.Pandoc.Writers.OOXML ( mknode
                                  , toLazy
                                  , renderXml
                                  , parseXml
+                                 , parseXmlCompact
+                                 , parseXmlNode
                                  , elemToNameSpaces
                                  , elemName
                                  , isElem
@@ -35,6 +37,8 @@ import Data.Text (Text)
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import qualified Text.Pandoc.UTF8 as UTF8
 import Text.Pandoc.XML.Tree
+import qualified Text.Pandoc.XML.Compact as XC
+import qualified Text.Pandoc.XML.Compact.Element as CE
 
 mknode :: Node t => Text -> [(Text,Text)] -> t -> Element
 mknode s attrs =
@@ -57,12 +61,31 @@ renderXml :: Element -> BL.ByteString
 renderXml elt = BL.fromStrict (UTF8.fromText (showTopElement elt))
 
 parseXml :: PandocMonad m => Archive -> Archive -> String -> m Element
-parseXml refArchive distArchive relpath =
+parseXml = parseXmlWith parseXMLElementFromBytes
+
+-- | Like 'parseXml', but returns the root of fast-xml's compact DOM,
+-- for parts that are only read: nothing is converted to a tree.
+-- A subtree that is to be included in the output can be converted
+-- with 'fromCompactElement'.
+parseXmlCompact :: PandocMonad m
+                => Archive -> Archive -> String -> m CE.Element
+parseXmlCompact = parseXmlWith CE.parseXMLElementFromBytes
+
+-- | Like 'parseXmlCompact', but returns the root node, for searching a
+-- part that may be large with 'CE.findElementIn'.
+parseXmlNode :: PandocMonad m
+             => Archive -> Archive -> String -> m XC.Node
+parseXmlNode = parseXmlWith XC.parseXMLElementFromBytes
+
+parseXmlWith :: PandocMonad m
+             => (BL.ByteString -> Either Text a)
+             -> Archive -> Archive -> String -> m a
+parseXmlWith parse refArchive distArchive relpath =
   case findEntryByPath relpath refArchive `mplus`
          findEntryByPath relpath distArchive of
             Nothing -> throwError $ PandocSomeError $
                         T.pack relpath <> " missing in reference file"
-            Just e  -> case parseXMLElementFromBytes . fromEntry $ e of
+            Just e  -> case parse . fromEntry $ e of
                        Left msg ->
                          throwError $ PandocXMLError (T.pack relpath) msg
                        Right d  -> return d

@@ -28,6 +28,7 @@ module Text.Pandoc.XML.Tree
     -- * Parsing
   , parseXMLElementFromBytes
   , parseXMLContents
+  , fromCompactElement
   ) where
 
 import qualified Data.ByteString as B
@@ -40,6 +41,7 @@ import qualified Data.Text.Encoding as TE
 import qualified Text.XML.Fast as X
 import qualified Text.XML.Fast.Compact as C
 import qualified Text.Pandoc.XML.Compact as XC
+import qualified Text.Pandoc.XML.Compact.Element as CE
 import Text.Pandoc.XML.Tree.Types
 import Text.Pandoc.XML.Tree.Proc
 import Text.Pandoc.XML.Tree.Output
@@ -63,6 +65,18 @@ parseXMLContents t =
 toElement :: C.Node -> Element
 toElement n = case fromNode emptyCache rootScope n of
                 (_, !e) -> e
+
+-- | Convert an element of "Text.Pandoc.XML.Compact.Element", with the
+-- namespaces in scope there, in full. Only the element is converted,
+-- not the document it is part of.
+fromCompactElement :: CE.Element -> Element
+fromCompactElement e =
+  case fromNode emptyCache scope (CE.elNode e) of
+    (_, !e') -> e'
+ where
+  (def, prefixes) = CE.elNamespaces e
+  scope = Scope (toText <$> def)
+                (M.fromList [ (toText k, toText v) | (k, v) <- M.toList prefixes ])
 
 -- Element and attribute names seen so far, so that repeated names
 -- share one 'QName'. Valid only for the namespaces in scope.

@@ -46,6 +46,7 @@ import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds, posixSecondsToUTCTime)
 import Data.Traversable (for)
 import System.FilePath.Posix (splitDirectories, splitExtension, takeExtension, takeFileName)
 import Text.Pandoc.XML.Tree as XML
+import qualified Text.Pandoc.XML.Compact.Element as CE
 import Text.Pandoc.Definition
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import Text.Pandoc.Error (PandocError(..))
@@ -1570,8 +1571,8 @@ getDefaultTableStyle :: PandocMonad m => P m (Maybe T.Text)
 getDefaultTableStyle = do
   refArchive <- asks envRefArchive
   distArchive <- asks envDistArchive
-  tblStyleLst <- parseXml refArchive distArchive "ppt/tableStyles.xml"
-  return $ findAttr (QName "def" Nothing Nothing) tblStyleLst
+  tblStyleLst <- parseXmlCompact refArchive distArchive "ppt/tableStyles.xml"
+  return $ CE.findAttr (CE.unqual "def") tblStyleLst
 
 graphicToElement :: PandocMonad m => Integer -> Graphic -> P m Element
 graphicToElement tableWidth (Tbl widths tblPr hdrCells rows) = do
@@ -2357,14 +2358,14 @@ data Relationship = Relationship { relId :: Int
                                  , relTarget :: FilePath
                                  } deriving (Show, Eq)
 
-elementToRel :: Element -> Maybe Relationship
+elementToRel :: CE.Element -> Maybe Relationship
 elementToRel element
-  | elName element == QName "Relationship" (Just "http://schemas.openxmlformats.org/package/2006/relationships") Nothing =
-      do rId <- findAttr (QName "Id" Nothing Nothing) element
+  | CE.elName element == CE.QName "Relationship" (Just "http://schemas.openxmlformats.org/package/2006/relationships") Nothing =
+      do rId <- CE.findAttr (CE.unqual "Id") element
          numStr <- T.stripPrefix "rId" rId
          num <- fromIntegral <$> readTextAsInteger numStr
-         type' <- findAttr (QName "Type" Nothing Nothing) element
-         target <- findAttr (QName "Target" Nothing Nothing) element
+         type' <- CE.findAttr (CE.unqual "Type") element
+         target <- CE.findAttr (CE.unqual "Target") element
          return $ Relationship num type' (T.unpack target)
   | otherwise = Nothing
 
@@ -2382,9 +2383,9 @@ getPresentationRels :: PandocMonad m => P m [Relationship]
 getPresentationRels = do
   refArchive <- asks envRefArchive
   distArchive <- asks envDistArchive
-  relsElem <- parseXml refArchive distArchive "ppt/_rels/presentation.xml.rels"
+  relsElem <- parseXmlCompact refArchive distArchive "ppt/_rels/presentation.xml.rels"
   let globalNS = "http://schemas.openxmlformats.org/package/2006/relationships"
-  let relElems = findChildren (QName "Relationship" (Just globalNS) Nothing) relsElem
+  let relElems = CE.findChildren (CE.QName "Relationship" (Just globalNS) Nothing) relsElem
   return $ mapMaybe elementToRel relElems
 
 -- | Info required to update a presentation rId from the reference doc for the
