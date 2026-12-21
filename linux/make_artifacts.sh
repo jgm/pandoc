@@ -12,6 +12,49 @@ cabal build $CABALOPTS --ghc-options="$GHCOPTS" pandoc-cli
 BINPATH=$(cabal list-bin $CABALOPTS --ghc-options="$GHCOPTS" pandoc-cli)
 echo "Built executable: $BINPATH"
 
+# Prints a --keep-unique option for every C and RTS function in a binary,
+# so that identical code folding leaves them alone: C code may compare
+# function addresses. Haskell functions end in _info or _slow; RTS
+# names contain stg_.
+keep_unique_options() {
+  nm "$1" |
+    awk '$2 == "T" && ($3 ~ /stg_/ || $3 !~ /_(info|slow)(\$def)?$/) { print "--keep-unique=" $3 }' |
+    sort -u
+}
+
+# Writes the LTO objects of libgmp.a, compiled to machine code, to the
+# given archive. Alpine builds GMP with GCC LTO, which lld can't read.
+# The other objects (assembly) still come from libgmp.a.
+gmp_lto_objects() {
+  local dir
+  dir=$(mktemp -d)
+  pushd "$dir"
+  ar x "$(gcc -print-file-name=libgmp.a)"
+  for o in *.o; do
+    if readelf -S "$o" | grep -q '\.gnu\.lto_'; then
+      gcc -flto -flinker-output=nolto-rel -r -nostdlib -o "nolto-$o" "$o"
+    fi
+  done
+  ar rcs "$1" $(find . -name 'nolto-*.o')
+  popd
+}
+
+# Relink with lld and identical code folding, which merges functions
+# that compile to the same machine code.
+if command -v ld.lld > /dev/null; then
+  echo "Relinking with lld --icf=all"
+  LINKDIR=$(mktemp -d)
+  keep_unique_options "$BINPATH" > "$LINKDIR/keep.rsp"
+  gmp_lto_objects "$LINKDIR/libgmp.a"
+  cat >> cabal.project.local <<EOF
+package pandoc-cli
+  ghc-options: -optl-fuse-ld=lld -optl-Wl,--icf=all
+               -optl-Wl,@$LINKDIR/keep.rsp
+               -optl-Wl,--whole-archive,$LINKDIR/libgmp.a,--no-whole-archive
+EOF
+  cabal build $CABALOPTS --ghc-options="$GHCOPTS" pandoc-cli
+fi
+
 WORK="$(pwd)"
 
 MACHINE=$(uname -m)
