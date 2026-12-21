@@ -179,21 +179,6 @@ archiveToStyles' conv1 conv2 conv3 zf =
              M.fromList $ map (\p -> (conv3 p, p)) $
                buildBasedOnList namespaces styElem Nothing )
 
-isBasedOnStyle :: (ElemToStyle a, FromStyleId (StyleId a)) => NameSpaces -> Element -> Maybe a -> Bool
-isBasedOnStyle ns element parentStyle
-  | isElem ns "w" "style" element
-  , Just styleType <- findAttrByName ns "w" "type" element
-  , styleType == cStyleType parentStyle
-  , Just basedOnVal <- findChildByName ns "w" "basedOn" element >>=
-                       findAttrByName ns "w" "val"
-  , Just ps <- parentStyle = basedOnVal == fromStyleId (getStyleId ps)
-  | isElem ns "w" "style" element
-  , Just styleType <- findAttrByName ns "w" "type" element
-  , styleType == cStyleType parentStyle
-  , Nothing <- findChildByName ns "w" "basedOn" element
-  , Nothing <- parentStyle = True
-  | otherwise = False
-
 class HasStyleId a => ElemToStyle a where
   cStyleType  :: Maybe a -> Text
   elemToStyle :: NameSpaces -> Element -> Maybe a -> Maybe a
@@ -254,19 +239,34 @@ instance HasStyleName TableStyle where
   type StyleName TableStyle = TableStyleName
   getStyleName = tStyleName
 
-getStyleChildren :: (ElemToStyle a) => NameSpaces -> Element -> Maybe a -> [a]
-getStyleChildren ns element parentStyle
-  | isElem ns "w" "styles" element =
-    mapMaybe (\e -> elemToStyle ns e parentStyle) $
-    filterChildren (\e' -> isBasedOnStyle ns e' parentStyle) element
-  | otherwise = []
-
+-- | The styles of a type in a @w:styles@ element: those based on the
+-- given style, or not based on any if it is 'Nothing', followed by those
+-- based on them, and so on.
 buildBasedOnList :: (ElemToStyle a) => NameSpaces -> Element -> Maybe a -> [a]
-buildBasedOnList ns element rootStyle =
-  case getStyleChildren ns element rootStyle of
-    [] -> []
-    stys -> stys ++
-            concatMap (buildBasedOnList ns element . Just) stys
+buildBasedOnList ns element rootStyle = go rootStyle
+ where
+  go parentStyle =
+    case mapMaybe (\e -> elemToStyle ns e parentStyle)
+           (M.findWithDefault []
+              (fromStyleId . getStyleId <$> parentStyle) byBasedOn) of
+      [] -> []
+      stys -> stys ++ concatMap (go . Just) stys
+  -- The w:style elements of the type, in document order, by the id of
+  -- the style they are based on ('Nothing' if none), found once rather
+  -- than for each parent style. A w:basedOn without a w:val excludes
+  -- the style.
+  byBasedOn
+    | isElem ns "w" "styles" element =
+        M.fromListWith (flip (++))
+          [ (basedOn, [e])
+          | e <- elChildren element
+          , isElem ns "w" "style" e
+          , findAttrByName ns "w" "type" e == Just (cStyleType rootStyle)
+          , Just basedOn <-
+              [ case findChildByName ns "w" "basedOn" e of
+                  Nothing -> Just Nothing
+                  Just b -> Just <$> findAttrByName ns "w" "val" b ] ]
+    | otherwise = M.empty
 
 stringToInteger :: Text -> Maybe Integer
 stringToInteger s = case Data.Text.Read.decimal s of
