@@ -320,25 +320,25 @@ parseBlocks :: PandocMonad m => RSTParser m Blocks
 parseBlocks = mconcat <$> manyTill block eof
 
 block :: PandocMonad m => RSTParser m Blocks
-block = choice [ codeBlock
-               , blockQuote
-               , fieldList
-               , optionList
-               , referenceKey
-               , noteBlock
-               , citationBlock
-               , directive
-               , anchor
-               , comment
-               , header
-               , hrule
-               , lineBlock     -- must go before definitionList
-               , table
-               , list
-               , lhsCodeBlock
-               , para
-               , mempty <$ blanklines
-               ] <?> "block"
+block = try $ do
+  mbc <- peekChar
+  ((case mbc of
+      Just ':' -> codeBlock <|> fieldList
+      Just '[' -> noteBlock <|> citationBlock
+      Just '.' -> referenceKey <|> noteBlock <|> citationBlock <|> directive <|>
+                     anchor <|> comment
+      Just '_' -> referenceKey
+      Just '|' -> lineBlock
+      Just c | c == '\t' || c == ' ' -> blockQuote <|> fieldList
+             | c == '-' || c == '/' -> optionList
+      _ -> mzero)
+    <|> header
+    <|> hrule
+    <|> table
+    <|> list
+    <|> lhsCodeBlock
+    <|> para
+    <|> (mempty <$ blanklines)) <?> "block"
 
 --
 -- field list
@@ -683,6 +683,8 @@ definitionListItem :: PandocMonad m => RSTParser m (Inlines, [Blocks])
 definitionListItem = try $ do
   -- avoid capturing a directive or comment
   notFollowedBy (try $ char '.' >> char '.')
+  -- quickly check to see if next line is indented
+  notFollowedBy (try $ anyLine >> satisfy (\c -> c /= '\t' && c /= ' '))
   term <- trimInlines . mconcat <$> many1Till inline endline
   raw <- indentedBlock
   -- parse the extracted block, which may contain various block elements:
@@ -1566,25 +1568,40 @@ table = compactifyTable <$>
 --
 
 inline :: PandocMonad m => RSTParser m Inlines
-inline =
-  (note          -- can start with whitespace, so try before ws
-    <|> quotedSymbol
-    <|> do notAfterString >>= guard
-           (link <|> inlineAnchor <|> strong <|> emph)
-    <|> code
-    <|> subst
-    <|> interpretedRole
+inline = do
+  mbc <- peekChar
+  notAfterStr <- notAfterString
+  ((case mbc of
+        Just '_' | notAfterStr -> inlineAnchor
+        Just '*' | notAfterStr -> (strong <|> emph)
+        Just '`' -> code
+                  <|> (guard notAfterStr *> (link <|> inlineAnchor))
+                  <|> interpretedRole
+        Just '|' -> subst
+        Just ':' -> interpretedRole
+        Just '[' -> note <|> quotedSymbol
+        Just c | c == ' ' || c == '\t' -> note
+               | c `elem` ("([{<\"'\8216\8220" :: [Char]) -> quotedSymbol
+        _ -> mzero)
+    <|> (guard notAfterStr *> (link <|> inlineAnchor))
     <|> inlineContent) <?> "inline"
 
 -- strings, spaces and other characters that can appear either by
 -- themselves or within inline markup
 inlineContent :: PandocMonad m => RSTParser m Inlines
-inlineContent = choice [ whitespace
-                       , str
-                       , endline
-                       , smart
-                       , escapedChar
-                       , symbol ] <?> "inline content"
+inlineContent = try $ do
+  mbc <- peekChar
+  ((case mbc of
+    Just ' ' -> whitespace
+    Just '\t' -> whitespace
+    Just '\n' -> endline
+    Just '\\' -> escapedChar
+    Just '"' -> smart
+    Just '\'' -> smart
+    Just '.' -> smart
+    Just '-' -> smart
+    Just c | not (isSpecialChar c) -> str
+    _ -> mzero) <|> symbol) <?> "inline content"
 
 parseInlineFromText :: PandocMonad m => Text -> RSTParser m Inlines
 parseInlineFromText = parseFromString' (trimInlines . mconcat <$> many inline)
