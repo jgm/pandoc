@@ -106,6 +106,7 @@ inline = do
   -- is the fallback.
   inlineMarkup c = (case c of
     ' '  -> whitespace
+    '\t' -> whitespace
     '\n' -> endline
     '['  -> cite <|> footnote <|> linkOrImage
     '<'  -> linkOrImage <|> anchor
@@ -141,6 +142,7 @@ specialChars = "\"$'()*+-,./:;<=>@[\\]^_{|}~"
 isStrEnd :: Char -> Bool
 isStrEnd c = case c of
   ' '  -> True
+  '\t' -> True
   '\n' -> True
   '\r' -> True
   '"'  -> True

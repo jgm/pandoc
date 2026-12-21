@@ -28,6 +28,10 @@ tests =
       "Hello, World" =?>
       para (spcSep [ "Hello,", "World" ])
 
+  , "Tabs separate words" =:
+      "Hello,\tWorld\t/Planet/" =?>
+      para (spcSep [ "Hello,", "World", emph "Planet" ])
+
   , "Emphasis" =:
       "/Planet Punk/" =?>
       para (emph . spcSep $ ["Planet", "Punk"])
