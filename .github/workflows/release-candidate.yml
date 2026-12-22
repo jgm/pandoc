@@ -20,7 +20,8 @@ jobs:
             # --enable-tests makes the solver choose the same dependencies
             # as CI, whose store is shared.  It doesn't build the test suites,
             # since pandoc-cli is the only target.
-            cabal_opts: '--enable-tests -fembed_data_files -fserver -flua'
+            # -optl-s strips the executable.
+            cabal_opts: '--enable-tests -fembed_data_files -fserver -flua --ghc-options=-optl-s'
 
     steps:
     - uses: actions/checkout@v7
