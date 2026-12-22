@@ -325,15 +325,19 @@ avoidBadWraps :: Bool -> Doc Text -> Doc Text
 avoidBadWraps inListItem = go . toList
  where
   go [] = mempty
-  go (BreakingSpace : Text len t : BreakingSpace : xs)
+  go (BreakingSpace : Text len t : xs)
+      | case xs of
+          BreakingSpace:_ -> True
+          [] -> True
+          _ -> False
     = case T.uncons t of
         Just (c,t')
           | c == '>'
              || ((c == '-' || c == '*' || c == '+') && T.null t')
              || (inListItem && isOrderedListMarker t)
              || (t == "1." || t == "1)")
-            -> Text (len + 1) (" " <> t) <> go (BreakingSpace : xs)
-        _   -> BreakingSpace <> Text len t <> go (BreakingSpace : xs)
+            -> Text (len + 1) (" " <> t) <> go xs
+        _   -> BreakingSpace <> Text len t <> go xs
   go (x:xs) = x <> go xs
 
   toList (Concat (Concat a b) c) = toList (Concat a (Concat b c))
