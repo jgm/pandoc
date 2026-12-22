@@ -23,7 +23,7 @@ import Control.DeepSeq (NFData, deepseq)
 import Control.Monad (guard, liftM, liftM2, mplus)
 import Control.Monad.Except (throwError)
 import qualified Data.ByteString as BS
-import qualified Data.ByteString.Lazy as BL (ByteString)
+import qualified Data.ByteString.Lazy as BL
 import qualified Data.Text as T
 import Data.Text (Text)
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
@@ -88,7 +88,7 @@ archiveToEPUB os archive = do
     mimeToReader "application/xhtml+xml" (unEscapeString -> root)
                                          (unEscapeString -> path) = do
       fname <- findEntryByPathE (root </> path) archive
-      html <- readHtml os' . TL.toStrict . TL.decodeUtf8 $ fromEntry fname
+      html <- readHtml os' . TL.toStrict . TL.decodeUtf8 $ fromEntry' fname
       return $ fixInternalReferences path html
     mimeToReader s _ (unEscapeString -> path)
       | s `elem` imageMimes = return $ imageToPandoc path
@@ -107,7 +107,7 @@ fetchImages mimes root arc (query iq -> links) =
   where
     getEntry link =
         let abslink = normalise (unEscapeString (root </> link)) in
-        (link , lookup link mimes, ) . fromEntry
+        (link , lookup link mimes, ) . fromEntry'
           <$> findEntryByPath abslink arc
 
 iq :: Inline -> [FilePath]
@@ -300,7 +300,7 @@ findEntryByPathE (normalise . unEscapeString -> path) a =
 parseXMLDocE :: PandocMonad m => Entry -> m Element
 parseXMLDocE entry =
   either (throwError . PandocXMLError fp) return $
-    parseXMLElementFromBytes (fromEntry entry)
+    parseXMLElementFromBytes (fromEntry' entry)
  where
   fp  = T.pack $ eRelativePath entry
 
@@ -310,3 +310,14 @@ findElementE e x =
 
 mkE :: PandocMonad m => Text -> Maybe a -> m a
 mkE s = maybe (throwError . PandocParseError $ s) return
+
+-- | Like 'fromEntry', but re-encodes UTF-16 as UTF-8 if the content
+-- begins with a UTF-16 BOM (FF FE, little-endian, or FE FF, big-endian).
+fromEntry' :: Entry -> BL.ByteString
+fromEntry' = reEncode . fromEntry
+ where
+   reEncode bs =
+     case BL.unpack $ BL.take 2 bs of
+       [0xFF, 0xFE] -> TL.encodeUtf8 . TL.decodeUtf16LE $ bs
+       [0xFE, 0xFF] -> TL.encodeUtf8 . TL.decodeUtf16BE $ bs
+       _ -> bs
