@@ -189,11 +189,10 @@ spnl' = try $ do
                               <*> (many spaceChar <* notFollowedBy (char '\n'))
   return $ T.pack $ xs ++ ys
 
-indentSpaces :: PandocMonad m => MarkdownParser m Text
-indentSpaces = try $ do
+indentSpaces :: PandocMonad m => MarkdownParser m ()
+indentSpaces = do
   tabStop <- getOption readerTabStop
-  countChar tabStop (char ' ') <|>
-    textStr "\t" <?> "indentation"
+  gobbleSpaces tabStop <?> "indentation"
 
 nonindentSpaces :: PandocMonad m => MarkdownParser m Text
 nonindentSpaces = do
