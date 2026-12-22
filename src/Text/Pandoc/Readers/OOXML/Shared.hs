@@ -70,26 +70,36 @@ isElem ns prefix name element =
   qName (elName element) == name &&
   qURI (elName element) == M.lookup prefix (ns <> elemToNameSpaces element)
 
+-- | Does an element have this name? The prefix is looked up in the
+-- namespace map and the namespaces declared on the element given
+-- first, but only if the local names are the same.
+hasElemName :: NameSpaces -> B.ByteString -> B.ByteString -> Element
+            -> Element -> Bool
+hasElemName ns pref name el e =
+  name == qName (elName e) &&
+  elName e == elemName (ns <> elemToNameSpaces el) pref name
+{-# INLINE hasElemName #-}
+
 -- | Find first child element matching namespace and name
 findChildByName :: NameSpaces -> B.ByteString -> B.ByteString -> Element
                 -> Maybe Element
-findChildByName ns pref name el =
-  let ns' = ns <> elemToNameSpaces el
-  in  findChild (elemName ns' pref name) el
+findChildByName ns pref name el = go (elContent el)
+  where
+    go [] = Nothing
+    go (Elem e : _) | hasElemName ns pref name el e = Just e
+    go (_ : cs) = go cs
 
 -- | Find all children matching namespace and name
 findChildrenByName :: NameSpaces -> B.ByteString -> B.ByteString -> Element
                    -> [Element]
 findChildrenByName ns pref name el =
-  let ns' = ns <> elemToNameSpaces el
-  in  findChildren (elemName ns' pref name) el
+  [ e | Elem e <- elContent el, hasElemName ns pref name el e ]
 
 -- | Find element anywhere in descendants matching namespace and name
 findElementByName :: NameSpaces -> B.ByteString -> B.ByteString -> Element
                   -> Maybe Element
 findElementByName ns pref name el =
-  let ns' = ns <> elemToNameSpaces el
-  in  findElement (elemName ns' pref name) el
+  filterElement (hasElemName ns pref name el) el
 
 -- | Find attribute value by namespace prefix and name
 findAttrByName :: NameSpaces -> B.ByteString -> B.ByteString -> Element

@@ -57,6 +57,7 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Char8 as BC
 import qualified Data.ByteString.Lazy as BL
+import qualified Data.List as L
 import qualified Data.Map.Lazy as ML
 import qualified Data.Map.Strict as M
 import Data.Maybe (listToMaybe)
@@ -80,7 +81,11 @@ data QName = QName { qName   :: !B.ByteString
   deriving Show
 
 instance Eq QName where
-  q1 == q2 = compare q1 q2 == EQ
+  QName n1 u1 p1 == QName n2 u2 p2 =
+    n1 == n2 &&
+    case (u1, u2) of
+      (Nothing, Nothing) -> p1 == p2
+      _                  -> u1 == u2
 
 instance Ord QName where
   compare q1 q2 =
@@ -111,33 +116,28 @@ elNamespaces :: Element
              -> (Maybe B.ByteString, M.Map B.ByteString B.ByteString)
 elNamespaces e = (scDefault (elScope e), scPrefixes (elScope e))
 
--- | The namespaces in scope, with the names used in the document
--- resolved in them. Each name is resolved once per scope, when it is
--- first needed, so elements and attributes with the same name share
--- one 'QName', as they did in xml-light's trees.
+-- | The namespaces in scope, with the element names used in the
+-- document resolved in them. Each name is resolved once per scope, when
+-- it is first needed, so elements with the same name share one 'QName',
+-- as they did in xml-light's trees.
 data Scope = Scope
   { scDefault    :: !(Maybe B.ByteString)
     -- ^ The default namespace.
   , scPrefixes   :: !(M.Map B.ByteString B.ByteString)
     -- ^ The prefixes and their namespaces.
-  , scNames      :: Names
+  , scNames      :: S.Set B.ByteString
+    -- ^ The names of the elements in the document, as written.
   , scElemNames  :: ML.Map B.ByteString QName
-  , scAttrNames  :: ML.Map B.ByteString QName
   }
 
--- | The names of the elements and of the attributes in a document,
--- as written.
-data Names = Names !(S.Set B.ByteString) !(S.Set B.ByteString)
-
-mkScope :: Maybe B.ByteString -> M.Map B.ByteString B.ByteString -> Names
-        -> Scope
-mkScope def prefixes names@(Names elemNames attrNames) = sc
+mkScope :: Maybe B.ByteString -> M.Map B.ByteString B.ByteString
+        -> S.Set B.ByteString -> Scope
+mkScope def prefixes names = sc
  where
   sc = Scope { scDefault = def
              , scPrefixes = prefixes
              , scNames = names
-             , scElemNames = ML.fromSet (elementQName sc) elemNames
-             , scAttrNames = ML.fromSet (attrQName sc) attrNames
+             , scElemNames = ML.fromSet (elementQName sc) names
              }
 
 -- Only the content is lazy: the other fields are computed when the
@@ -167,17 +167,18 @@ data Content = Elem Element
 fromNode :: Node -> Element
 fromNode n = element (mkScope Nothing M.empty (documentNames n)) n
 
--- | The names of the elements and attributes in the subtree.
-documentNames :: Node -> Names
-documentNames n =
-  Names (S.fromList (map C.name els))
-        (S.fromList [ X.attrName a | e <- els, a <- C.attributes e ])
+-- | The names of the elements in the subtree.
+documentNames :: Node -> S.Set B.ByteString
+documentNames n = L.foldl' add S.empty (n : C.descendants n)
  where
-  els = n : C.descendants n
+  add names e
+    | nm `S.member` names = names
+    | otherwise = S.insert nm names
+   where nm = C.name e
 
 element :: Scope -> Node -> Element
 element outer n =
-  Element { elName = lookupName scElemNames elementQName scope (C.name n)
+  Element { elName = lookupName scope (C.name n)
           , elNode = n
           , elScope = scope
           , elDeclared = prefixed
@@ -194,14 +195,13 @@ element outer n =
 -- | The scope inside an element, given the scope around it, and the
 -- prefixes declared on the element.
 enter :: Scope -> Node -> (Scope, M.Map B.ByteString B.ByteString)
-enter outer n = (scope, prefixed)
+enter outer n
+  | null decls = (outer, M.empty)
+  | otherwise = (mkScope def prefixes (scNames outer), prefixed)
  where
   decls = [ a | a <- C.attributes n, isDecl (X.attrName a) ]
   prefixed = M.fromList [ (B.drop 6 k, v) | X.Attribute k v <- decls
                                           , k /= "xmlns" ]
-  scope
-    | null decls = outer
-    | otherwise = mkScope def prefixes (scNames outer)
   (def, prefixes) = foldr declare (scDefault outer, scPrefixes outer) decls
   declare (X.Attribute k v) (d, ps)
     | k == "xmlns" = (if B.null v then Nothing else Just v, ps)
@@ -216,7 +216,7 @@ enter outer n = (scope, prefixed)
 -- document. Only the element found is made an 'Element', and its names
 -- are not shared with the rest of the document.
 findElementIn :: (QName -> Bool) -> Node -> Maybe Element
-findElementIn p = go (mkScope Nothing M.empty (Names S.empty S.empty))
+findElementIn p = go (mkScope Nothing M.empty S.empty)
  where
   go outer n =
     let (scope, _) = enter outer n
@@ -227,13 +227,11 @@ findElementIn p = go (mkScope Nothing M.empty (Names S.empty S.empty))
   firstJust f (x:xs) = maybe (firstJust f xs) Just (f x)
 
 -- | Look up the resolved name in the scope's table, or resolve it.
-lookupName :: (Scope -> ML.Map B.ByteString QName)
-           -> (Scope -> B.ByteString -> QName)
-           -> Scope -> B.ByteString -> QName
-lookupName table resolve sc n =
-  case ML.lookup n (table sc) of
+lookupName :: Scope -> B.ByteString -> QName
+lookupName sc n =
+  case ML.lookup n (scElemNames sc) of
     Just q -> q
-    Nothing -> resolve sc n
+    Nothing -> elementQName sc n
 
 isDecl :: B.ByteString -> Bool
 isDecl k = k == "xmlns" || "xmlns:" `B.isPrefixOf` k
@@ -256,6 +254,14 @@ prefixedQName _ "xml" local =
   QName local (Just "http://www.w3.org/XML/1998/namespace") (Just "xml")
 prefixedQName sc pre local =
   QName local (M.lookup pre (scPrefixes sc)) (Just pre)
+
+-- | Is this the local part of a name, as written?
+isLocalPartOf :: B.ByteString -> B.ByteString -> Bool
+isLocalPartOf local n =
+  case B.stripSuffix local n of
+    Nothing  -> False
+    Just pre -> B.null pre || BC.last pre == ':'
+{-# INLINE isLocalPartOf #-}
 
 splitName :: B.ByteString -> (Maybe B.ByteString, B.ByteString)
 splitName n = case BC.elemIndex ':' n of
@@ -283,13 +289,14 @@ onlyElems cs = [ x | Elem x <- cs ]
 strContent :: Element -> Text
 strContent e = T.concat [ C.textT n | Text n <- elContent e ]
 
--- | The value of the attribute with this name.
+-- | The value of the attribute with this name. The names of the
+-- attributes are resolved only if their local part is the same.
 findAttr :: QName -> Element -> Maybe Text
 findAttr q e = go (C.attributes (elNode e))
  where
   go [] = Nothing
   go (X.Attribute k v : as)
-    | attrName e k == q = Just (TE.decodeUtf8 v)
+    | qName q `isLocalPartOf` k, attrName e k == q = Just (TE.decodeUtf8 v)
     | otherwise = go as
 
 -- | The value of the first attribute whose name satisfies the
@@ -304,7 +311,7 @@ findAttrBy p e = go (C.attributes (elNode e))
 
 -- | The resolved name of an attribute of the element.
 attrName :: Element -> B.ByteString -> QName
-attrName e = lookupName scAttrNames attrQName (elScope e)
+attrName e = attrQName (elScope e)
 
 findChild :: QName -> Element -> Maybe Element
 findChild q = filterChild ((== q) . elName)
