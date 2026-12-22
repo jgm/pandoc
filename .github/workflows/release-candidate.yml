@@ -18,8 +18,8 @@ jobs:
           - osarch: "windows-x86_64"
             arch: "x64"
             # --enable-tests makes the solver choose the same dependencies
-            # as CI, whose store is shared.  It doesn't build the test suites,
-            # since pandoc-cli is the only target.
+            # as the cache keys.  It doesn't build the test suites, since
+            # pandoc-cli is the only target.
             # -optl-s strips the executable.
             cabal_opts: '--enable-tests -fembed_data_files -fserver -flua --ghc-options=-optl-s'
 
@@ -27,8 +27,15 @@ jobs:
     - uses: actions/checkout@v7
     - name: Install ghc
       run: |
-        ghcup install ghc --set 9.10
+        ghcup install ghc --set 9.12
         ghcup install cabal --set 3.18.2.0
+
+    # Split the dependencies too, so the linker can drop their unused code.
+    # On Windows this needs GHC >= 9.12.4.
+    - name: Split sections
+      shell: bash
+      run: |
+        printf 'package *\n  ghc-options: -split-sections\n' > cabal.project.local
 
     # declare/restore cached things
 
@@ -36,7 +43,8 @@ jobs:
       id:   cabal-keys
       uses: ./.github/actions/cabal-cache-key
 
-    # Shares the store saved by the CI windows job, so nothing is saved here.
+    # CI builds its dependencies without -split-sections, so this job saves
+    # its own store.
     - name: Restore cabal store
       id:   cabal-global
       uses: actions/cache/restore@v6
@@ -98,6 +106,14 @@ jobs:
       with:
         name: windows-release-candidate-unsigned
         path: windows-release-candidate
+
+    - name: Save cabal store
+      if: steps.cabal-global.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          ${{ steps.cabal-keys.outputs.store-dir }}
+        key: ${{ steps.cabal-global.outputs.cache-primary-key }}
 
   windows-sign:
     needs: windows
