@@ -175,9 +175,8 @@ isStrEnd c = case c of
 
 
 whitespace :: PandocMonad m => OrgParser m (F Inlines)
-whitespace = pure B.space <$ skipMany1 spaceChar
-                          <* updateLastPreCharPos
-                          <* updateLastForbiddenCharPos
+whitespace = pure B.space <$ takeWhile1P (\c -> c == ' ' || c == '\t')
+                          <* updateLastPreAndForbiddenCharPos
              <?> "whitespace"
 
 linebreak :: PandocMonad m => OrgParser m (F Inlines)
@@ -702,9 +701,12 @@ updatePositions :: PandocMonad m
                 -> OrgParser m Char
 updatePositions c = do
   st <- getState
-  let emphasisPreChars = orgStateEmphasisPreChars st
-  when (c `elem` emphasisPreChars) updateLastPreCharPos
-  when (c `elem` emphasisForbiddenBorderChars) updateLastForbiddenCharPos
+  case ( c `elem` orgStateEmphasisPreChars st
+       , c `elem` emphasisForbiddenBorderChars ) of
+    (True,  True)  -> updateLastPreAndForbiddenCharPos
+    (True,  False) -> updateLastPreCharPos
+    (False, True)  -> updateLastForbiddenCharPos
+    (False, False) -> return ()
   return c
 
 symbol :: PandocMonad m => OrgParser m (F Inlines)
@@ -724,10 +726,29 @@ emphasisBetween c = try $ do
 verbatimBetween :: PandocMonad m
                 => Char
                 -> OrgParser m Text
-verbatimBetween c = newlinesToSpaces <$>
-  try (emphasisStart c *> many1TillNOrLessNewlines 1 verbatimChar (emphasisEnd c))
+verbatimBetween c = newlinesToSpaces <$> try (emphasisStart c *> body)
  where
-   verbatimChar = noneOf "\n\r" >>= updatePositions
+   -- At most one newline is allowed in the verbatim text.
+   body = do
+     t <- try finalLine <|>
+          (\l r -> l <> "\n" <> r) <$> try (takeWhileP notEol <* newline)
+                                   <*> finalLine
+     t <$ guard (not (T.null t))
+   -- Text up to the closing delimiter on the current line.  The closing
+   -- delimiter can only occur at a @c@, and whether it is accepted there
+   -- depends only on the character before it, so we can consume runs of
+   -- other characters at once, recording just the last one's position if
+   -- it is a forbidden border char.  (Positions of emphasis pre chars
+   -- need not be recorded, since emphasis can't start inside verbatim.)
+   finalLine = T.concat <$> go
+   go = do
+     run <- takeWhileP (\d -> d /= c && notEol d)
+     case T.unsnoc run of
+       Just (_, d) | d `elem` emphasisForbiddenBorderChars ->
+         updateLastForbiddenCharPos
+       _ -> return ()
+     ([run] <$ emphasisEnd c) <|> (char c *> ((run :) . (T.singleton c :) <$> go))
+   notEol d = d /= '\n' && d /= '\r'
    newlinesToSpaces = T.map (\d -> if d == '\n' then ' ' else d)
 
 -- | Parses a raw string delimited by @c@ using Org's math rules
@@ -990,8 +1011,7 @@ smartQuotes = do
   choice [doubleQuoted, singleQuoted, orgApostrophe]
   where
     orgApostrophe = do
-      (char '\'' <|> char '\8217') <* updateLastPreCharPos
-                                   <* updateLastForbiddenCharPos
+      (char '\'' <|> char '\8217') <* updateLastPreAndForbiddenCharPos
       returnF (B.str "\x2019")
 
 specialStrings :: PandocMonad m => OrgParser m (F Inlines)

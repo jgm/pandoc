@@ -24,6 +24,7 @@ module Text.Pandoc.Readers.Org.Parsing
   , getExportSetting
   , updateLastForbiddenCharPos
   , updateLastPreCharPos
+  , updateLastPreAndForbiddenCharPos
   , orgArgKey
   , orgArgWord
   , orgArgWordChar
@@ -131,9 +132,7 @@ type OrgParser m = ParsecT Sources OrgParserState (ReaderT OrgParserLocal m)
 -- | Parse any line of text
 anyLine :: Monad m => OrgParser m Text
 anyLine =
-  P.anyLine
-    <* updateLastPreCharPos
-    <* updateLastForbiddenCharPos
+  P.anyLine <* updateLastPreAndForbiddenCharPos
 
 -- | Like @'Text.Pandoc.Parsing'@, but resets the position of the last character
 -- allowed before emphasised text.
@@ -151,16 +150,12 @@ skipSpaces1 = skipMany1 spaceChar
 -- | Like @Text.Parsec.Char.newline@, but causes additional state changes.
 newline :: Monad m => OrgParser m Char
 newline =
-  P.newline
-       <* updateLastPreCharPos
-       <* updateLastForbiddenCharPos
+  P.newline <* updateLastPreAndForbiddenCharPos
 
 -- | Like @Text.Parsec.Char.blanklines@, but causes additional state changes.
 blanklines :: Monad m => OrgParser m Text
 blanklines =
-  P.blanklines
-       <* updateLastPreCharPos
-       <* updateLastForbiddenCharPos
+  P.blanklines <* updateLastPreAndForbiddenCharPos
 
 -- | Succeeds when we're in list context.
 inList :: Monad m => OrgParser m ()
@@ -200,6 +195,14 @@ updateLastForbiddenCharPos = getPosition >>= \p ->
 updateLastPreCharPos :: Monad m => OrgParser m ()
 updateLastPreCharPos = getPosition >>= \p ->
   updateState $ \s -> s{ orgStateLastPreCharPos = Just p}
+
+-- | Set the current parser position as both the last position at which a
+-- char allowing inline markup was seen and the last position at which a
+-- forbidden char was found.
+updateLastPreAndForbiddenCharPos :: Monad m => OrgParser m ()
+updateLastPreAndForbiddenCharPos = getPosition >>= \p ->
+  updateState $ \s -> s{ orgStateLastPreCharPos = Just p
+                       , orgStateLastForbiddenCharPos = Just p }
 
 --
 -- Org key-value parsing
