@@ -602,7 +602,10 @@ listItem c = try $ do
 -- which seems to be valid mediawiki.
 -- Also multiline math: see #9293.
 listChunk :: PandocMonad m => MWParser m Text
-listChunk = template <|> (snd <$> withRaw math) <|> countChar 1 anyChar
+listChunk = template
+        <|> (snd <$> withRaw inlineTag)
+        <|> (snd <$> withRaw math)
+        <|> countChar 1 anyChar
 
 listItem' :: PandocMonad m => Char -> MWParser m Blocks
 listItem' c = try $ do
