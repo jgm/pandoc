@@ -74,6 +74,7 @@ module Text.Pandoc.Readers.Org.Parsing
   , runParserT
   , getInput
   , peekChar
+  , nextWordContains
   , char
   , letter
   , digit

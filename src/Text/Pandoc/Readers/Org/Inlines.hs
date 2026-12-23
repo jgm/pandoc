@@ -29,7 +29,7 @@ import Text.Pandoc.Definition
 import Text.Pandoc.Options
 import Text.Pandoc.Readers.LaTeX (inlineCommand, rawLaTeXInline)
 import Text.TeXMath (DisplayType (..), readTeX, writePandoc)
-import Text.Pandoc.Sources (ToSources(..), Sources(..))
+import Text.Pandoc.Sources (ToSources(..))
 import qualified Text.TeXMath.Readers.MathML.EntityMap as MathMLEntityMap
 import Safe (lastMay)
 import Control.Monad (guard, mplus, mzero, unless, when, void)
@@ -524,17 +524,7 @@ selflinkOrImage = try $ do
 
 plainLink :: PandocMonad m => OrgParser m (F Inlines)
 plainLink = do
-  -- Fast rejection: a URI must contain ':' (after the scheme) before
-  -- any whitespace.  So if the whitespace-delimited token ahead
-  -- contains no ':', 'uri' must fail.  (If the token extends beyond
-  -- the current input chunk, we skip the check and just try 'uri'.)
-  inp <- getInput
-  case unSources inp of
-    (_,t):_ ->
-      case T.find (\c -> isSpace c || c == ':') t of
-        Just c | c /= ':' -> mzero
-        _ -> return ()
-    [] -> return ()
+  nextWordContains (== ':')  -- fast rejection
   (orig, src) <- try uri
   returnF $ B.link src "" (B.str orig)
 

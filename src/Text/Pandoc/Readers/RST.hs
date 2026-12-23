@@ -1919,11 +1919,13 @@ lookupKey oldkeys key = do
 
 autoURI :: Monad m => RSTParser m Inlines
 autoURI = do
+  nextWordContains (== ':')  -- fast rejection
   (orig, src) <- uri
   return $ B.link src "" $ B.str orig
 
 autoEmail :: Monad m => RSTParser m Inlines
 autoEmail = do
+  nextWordContains (== '@')  -- fast rejection
   (orig, src) <- emailAddress
   return $ B.link src "" $ B.str orig
 

@@ -40,6 +40,7 @@ module Text.Pandoc.Parsing.General
   , manyTillChar
   , manyUntil
   , manyUntilChar
+  , nextWordContains
   , nonspaceChar
   , notFollowedBy'
   , oneOfStrings
@@ -65,7 +66,8 @@ module Text.Pandoc.Parsing.General
 where
 
 import Control.Monad
-  ( join
+  ( guard
+  , join
   , unless
   , void
   , when
@@ -175,6 +177,20 @@ peekChar = do
   return $! go inp
  where go ((_, t) : rest) = maybe (go rest) (Just . fst) (T.uncons t)
        go [] = Nothing
+
+-- | Fails if the whitespace-delimited word ahead in the input contains
+-- no character satisfying the predicate; otherwise succeeds without
+-- consuming input.  This can be used as a cheap check to avoid running
+-- an expensive parser that can't succeed: e.g., 'uri' requires a @:@
+-- and 'emailAddress' an @\@@ before any whitespace.
+nextWordContains :: Monad m => (Char -> Bool) -> ParsecT Sources u m ()
+nextWordContains p = do
+  Sources inp <- getInput
+  guard $ go inp
+ where go ((_, t) : rest) = case T.find (\c -> p c || isSpace c) t of
+                              Just c -> p c
+                              Nothing -> go rest
+       go [] = False
 
 -- | Parse any line of text, returning the contents without the
 -- final newline.
