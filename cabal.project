@@ -108,7 +108,7 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/jgm/texmath.git
-  tag: 8b510a81511851eba8ce5c5643aa444f9513a53b
+  tag: e7f6f42aacbb85dc7d0223662aed30500b435c86
 
 source-repository-package
   type: git
