@@ -34,7 +34,7 @@ import Text.Pandoc.Definition
 import Text.Pandoc.Options
 import Text.Pandoc.Shared (compactify, compactifyDL, safeRead, compactifyTable)
 
-import Control.Monad (foldM, guard, mzero, void)
+import Control.Monad ((<$!>), foldM, guard, mzero, void)
 import Data.Bifunctor (bimap)
 import Data.Char (isAlphaNum, isAsciiLower, isAsciiUpper, isDigit, isSpace)
 import Data.Default (Default)
@@ -69,7 +69,7 @@ meta = do
   runF meta' <$> getState
 
 blocks :: PandocMonad m => OrgParser m (F Blocks)
-blocks = mconcat <$> manyTill block (void (lookAhead headerStart) <|> eof)
+blocks = mconcat <$!> manyTill block (void (lookAhead headerStart) <|> eof)
 
 block :: PandocMonad m => OrgParser m (F Blocks)
 block = do
@@ -768,7 +768,7 @@ tableContentRow = try $
 
 tableContentCell :: PandocMonad m => OrgParser m (F Blocks)
 tableContentCell = try $
-  fmap B.plain . trimInlinesF . mconcat <$> manyTill inline endOfCell
+  fmap B.plain . trimInlinesF . mconcat <$!> manyTill inline endOfCell
 
 tableAlignRow :: Monad m => OrgParser m OrgTableRow
 tableAlignRow = try $ do
@@ -882,7 +882,7 @@ latexFragment = try $ do
 noteBlock :: PandocMonad m => OrgParser m (F Blocks)
 noteBlock = try $ do
   ref <- noteMarker <* skipSpaces <* updateLastPreCharPos
-  content <- mconcat <$> many1Till block endOfFootnote
+  content <- mconcat <$!> many1Till block endOfFootnote
   addToNotesTable (ref, content)
   return mempty
  where

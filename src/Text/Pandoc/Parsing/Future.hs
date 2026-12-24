@@ -1,5 +1,4 @@
 {-# OPTIONS_GHC -fexpose-all-unfoldings #-}
-{-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {- |
    Module      : Text.Pandoc.Parsing.Future
    Copyright   : Copyright (C) 2006-2024 John MacFarlane
@@ -18,30 +17,42 @@ module Text.Pandoc.Parsing.Future
   )
 where
 
-import Control.Monad.Reader
-  ( asks, runReader, MonadReader(ask), Reader )
+-- | A value that may depend on the final parser state.  Values that
+-- don't are computed right away; the others wait until all relevant
+-- information has been parsed and made available in the parser state.
+data Future s a = Now !a
+                | Later (s -> a)
 
--- | Reader monad wrapping the parser state. This is used to possibly
--- delay evaluation until all relevant information has been parsed and
--- made available in the parser state.
-newtype Future s a = Future { runDelayed :: Reader s a }
-  deriving (Monad, Applicative, Functor)
+instance Functor (Future s) where
+  fmap f (Now x)   = Now (f x)
+  fmap f (Later g) = Later (f . g)
+
+instance Applicative (Future s) where
+  pure = Now
+  Now f   <*> x       = fmap f x
+  Later f <*> Now x   = Later (\s -> f s x)
+  Later f <*> Later g = Later (\s -> f s (g s))
+
+instance Monad (Future s) where
+  Now x   >>= f = f x
+  Later g >>= f = Later (\s -> runF (f (g s)) s)
 
 instance Semigroup a => Semigroup (Future s a) where
   (<>) = liftA2 (<>)
 
 instance Monoid a => Monoid (Future s a) where
-  mempty = return mempty
+  mempty = Now mempty
 
 -- | Run a delayed action with the given state.
 runF :: Future s a -> s -> a
-runF = runReader . runDelayed
+runF (Now x)   _ = x
+runF (Later f) s = f s
 
 askF :: Future s s
-askF = Future ask
+askF = Later id
 
 asksF :: (s -> a) -> Future s a
-asksF f = Future $ asks f
+asksF = Later
 
 returnF :: Monad m => a -> m (Future s a)
 returnF = return . return

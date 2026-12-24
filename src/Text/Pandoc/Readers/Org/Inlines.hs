@@ -33,7 +33,7 @@ import Text.TeXMath (DisplayType (..), readTeX, writePandoc)
 import Text.Pandoc.Sources (ToSources(..))
 import qualified Text.TeXMath.Readers.MathML.EntityMap as MathMLEntityMap
 import Safe (lastMay)
-import Control.Monad (guard, mplus, mzero, unless, when, void)
+import Control.Monad ((<$!>), guard, mplus, mzero, unless, when, void)
 import Control.Monad.Trans (lift)
 import Data.Char (isAlpha, isAlphaNum, isSpace)
 import qualified Data.Map as M
@@ -130,7 +130,7 @@ inline = do
 
 -- | Read the rest of the input as inlines.
 inlines :: PandocMonad m => OrgParser m (F Inlines)
-inlines = trimInlinesF . mconcat <$> many1 inline
+inlines = trimInlinesF . mconcat <$!> many1 inline
 
 -- treat these as potentially non-text when parsing inline:
 specialChars :: [Char]
@@ -304,11 +304,11 @@ rawAffix isPrefix = snd <$> withRaw
 
 citePrefix :: PandocMonad m => OrgParser m (F Inlines)
 citePrefix =
-  rawAffix True >>= parseFromString (trimInlinesF . mconcat <$> many inline)
+  rawAffix True >>= parseFromString (trimInlinesF . mconcat <$!> many inline)
 
 citeSuffix :: PandocMonad m => OrgParser m (F Inlines)
 citeSuffix =
-  rawAffix False >>= parseFromString (mconcat <$> many inline)
+  rawAffix False >>= parseFromString (mconcat <$!> many inline)
 
 citeStyle :: PandocMonad m => OrgParser m (CiteStyle, [CiteVariant])
 citeStyle = do
@@ -419,9 +419,9 @@ linkLikeOrgRefCite = try $ do
   mode <- orgRefCiteMode
   key  <- orgRefCiteKey
   _    <- string "]["
-  pre  <- trimInlinesF . mconcat <$> manyTill inline (try $ string "::")
+  pre  <- trimInlinesF . mconcat <$!> manyTill inline (try $ string "::")
   spc  <- option False (True <$ spaceChar)
-  suf  <- trimInlinesF . mconcat <$> manyTill inline (try $ string "]]")
+  suf  <- trimInlinesF . mconcat <$!> manyTill inline (try $ string "]]")
   return $ do
     pre' <- pre
     suf' <- suf
@@ -472,7 +472,7 @@ inlineNote = try $ do
   string "[fn:"
   ref <- takeWhileP (\c -> isAlphaNum c || c == '-' || c == '_')
   char ':'
-  note <- fmap B.para . trimInlinesF . mconcat <$> many1Till inline (char ']')
+  note <- fmap B.para . trimInlinesF . mconcat <$!> many1Till inline (char ']')
   unless (T.null ref) $
        addToNotesTable ("fn:" <> ref, note)
   return $ B.note <$> note
@@ -501,7 +501,7 @@ explicitOrImageLink = try $ do
   char '['
   srcF   <- applyCustomLinkFormat =<< possiblyEmptyLinkTarget
   descr  <- enclosedRaw (char '[') (char ']')
-  titleF <- parseFromString (mconcat <$> many inline) descr
+  titleF <- parseFromString (mconcat <$!> many inline) descr
   char ']'
   return $ do
     src <- srcF
@@ -813,7 +813,7 @@ enclosedInlines :: (PandocMonad m, Show b) => OrgParser m a
                 -> OrgParser m b
                 -> OrgParser m (F Inlines)
 enclosedInlines start end = try $
-  trimInlinesF . mconcat <$> enclosed start end inline
+  trimInlinesF . mconcat <$!> enclosed start end inline
 
 enclosedRaw :: (PandocMonad m, Show b) => OrgParser m a
             -> OrgParser m b
@@ -893,10 +893,10 @@ subOrSuperExpr = try $ do
     SubSupAll    -> simpleSubOrSuperText <|> bracedText <|> parenText
  where
    bracedText = charsInBalanced '{' '}' (T.singleton <$> noneOf "\n\r")
-                >>= parseFromString (mconcat <$> many inline)
+                >>= parseFromString (mconcat <$!> many inline)
    parenText = (enclosing ('(', ')') <$>
                 charsInBalanced '(' ')' (T.singleton <$> noneOf "\n\r"))
-               >>= parseFromString (mconcat <$> many inline)
+               >>= parseFromString (mconcat <$!> many inline)
    enclosing (left, right) s = T.cons left $ T.snoc s right
 
 simpleSubOrSuperText :: PandocMonad m => OrgParser m (F Inlines)
@@ -988,7 +988,7 @@ macro = try $ do
     Nothing -> mzero
     Just fn -> do
       updateState $ \s -> s { orgStateMacroDepth = recursionDepth + 1 }
-      res <- parseFromString (mconcat <$> many inline) $ fn args
+      res <- parseFromString (mconcat <$!> many inline) $ fn args
       updateState $ \s -> s { orgStateMacroDepth = recursionDepth }
       return res
  where
@@ -1019,7 +1019,7 @@ singleQuoted = try $ do
   singleQuoteStart
   updatePositions '\''
   withQuoteContext InSingleQuote $
-    fmap B.singleQuoted . trimInlinesF . mconcat <$>
+    fmap B.singleQuoted . trimInlinesF . mconcat <$!>
       many1Till inline (singleQuoteEnd <* updatePositions '\'')
 
 -- doubleQuoted will handle regular double-quoted sections, as well
@@ -1029,7 +1029,7 @@ doubleQuoted :: PandocMonad m => OrgParser m (F Inlines)
 doubleQuoted = try $ do
   doubleQuoteStart
   updatePositions '"'
-  contents <- mconcat <$> many (try $ notFollowedBy doubleQuoteEnd >> inline)
+  contents <- mconcat <$!> many (try $ notFollowedBy doubleQuoteEnd >> inline)
   let doubleQuotedContent = withQuoteContext InDoubleQuote $ do
         doubleQuoteEnd
         updateLastForbiddenCharPos

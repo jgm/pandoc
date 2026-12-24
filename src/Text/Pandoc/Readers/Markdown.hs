@@ -304,7 +304,7 @@ authorsLine = try $ do
   raw <- rawTitleBlockLine
   let sep = (char ';' <* spaces) <|> newline
   let pAuthors = sepEndBy
-            (trimInlinesF . mconcat <$> many
+            (trimInlinesF . mconcat <$!> many
                  (try $ notFollowedBy sep >> inline))
             sep
   sequence <$> parseFromString' pAuthors raw
@@ -516,7 +516,7 @@ noteBlock = do
 --
 
 parseBlocks :: PandocMonad m => MarkdownParser m (F Blocks)
-parseBlocks = mconcat <$> manyTill block eof
+parseBlocks = mconcat <$!> manyTill block eof
 
 block :: PandocMonad m => MarkdownParser m (F Blocks)
 block = do
@@ -550,7 +550,7 @@ block = do
                , plain
                ] <?> "block"
   trace (T.take 60 $ tshow $ B.toList $ runF res defaultParserState)
-  return res
+  return $! res
 
 --
 -- header blocks
@@ -576,7 +576,7 @@ atxHeader = try $ do
   (text, raw) <- withRaw $ do
     oldAllowLineBreaks <- stateAllowLineBreaks <$> getState
     updateState $ \st -> st{ stateAllowLineBreaks = False }
-    res <- trimInlinesF . mconcat <$>
+    res <- trimInlinesF . mconcat <$!>
                many (notFollowedBy atxClosing >> inline)
     updateState $ \st -> st{ stateAllowLineBreaks = oldAllowLineBreaks }
     return res
@@ -632,7 +632,7 @@ setextHeader = try $ do
   (text, raw) <- withRaw $ do
     oldAllowLineBreaks <- stateAllowLineBreaks <$> getState
     updateState $ \st -> st{ stateAllowLineBreaks = False }
-    res <- trimInlinesF . mconcat <$>
+    res <- trimInlinesF . mconcat <$!>
                many (notFollowedBy setextHeaderEnd >> inline)
     updateState $ \st -> st{ stateAllowLineBreaks = oldAllowLineBreaks }
     return res
@@ -1271,7 +1271,7 @@ rawHtmlBlocks = do
                  block
   contents <- if selfClosing || tagtype `Set.member` voidTags
                  then return mempty
-                 else mconcat <$> many block'
+                 else mconcat <$!> many block'
   result <-
     try
     (do gobbleAtMostSpaces indentlevel
@@ -1346,7 +1346,7 @@ simpleTableHeader headless = try $ do
                      else rawHeads
   heads <- fmap sequence
            $
-            mapM (parseFromString' (mconcat <$> many plain).trim) rawHeads'
+            mapM (parseFromString' (mconcat <$!> many plain).trim) rawHeads'
   return (fmap (:[]) heads, aligns, indices)
 
 -- Returns an alignment type for a table, based on a list of strings
@@ -1391,7 +1391,7 @@ tableLine :: PandocMonad m
           -> MarkdownParser m (F [Blocks])
 tableLine indices = do
   raw <- rawTableLine indices
-  sequence <$> mapM (parseFromString' (mconcat <$> many plain)) raw
+  sequence <$> mapM (parseFromString' (mconcat <$!> many plain)) raw
 
 -- Parse a multiline table row and return a list of blocks (columns).
 multilineRow :: PandocMonad m
@@ -1400,7 +1400,7 @@ multilineRow :: PandocMonad m
 multilineRow indices = do
   colLines <- many1 (rawTableLine indices)
   let cols = map T.unlines $ transpose colLines
-  fmap sequence $ mapM (parseFromString' (mconcat <$> many plain)) cols
+  fmap sequence $ mapM (parseFromString' (mconcat <$!> many plain)) cols
 
 -- Parses a table caption:  inlines beginning with 'Table:'
 -- and followed by blank lines.
@@ -1412,7 +1412,7 @@ tableCaption = do
     (string ":" <* notFollowedBy (satisfy isPunctuation)) <|>
       (oneOf ['T','t'] >> string "able:")
     let attributes' = guardEnabled Ext_table_attributes *> attributes
-    ils <- trimInlinesF . mconcat <$>
+    ils <- trimInlinesF . mconcat <$!>
                many (notFollowedBy (attributes' *> blanklines) *> inline)
     attr <- option nullAttr attributes'
     blanklines
@@ -1476,7 +1476,7 @@ multilineTableHeader headless = try $ do
                     then []
                     else map (T.unlines . map trim) rawHeadsList
   heads <- fmap sequence $
-            mapM (parseFromString' (mconcat <$> many plain) . trim) rawHeads
+            mapM (parseFromString' (mconcat <$!> many plain) . trim) rawHeads
   return (fmap (:[]) heads, aligns, indices')
 
 -- Parse a grid table:  starts with row of '-' on top, then header
@@ -1633,10 +1633,10 @@ table = try $ do
 --
 
 inlines :: PandocMonad m => MarkdownParser m (F Inlines)
-inlines = mconcat <$> many inline
+inlines = mconcat <$!> many inline
 
 inlines1 :: PandocMonad m => MarkdownParser m (F Inlines)
-inlines1 = mconcat <$> many1 inline
+inlines1 = mconcat <$!> many1 inline
 
 inline :: PandocMonad m => MarkdownParser m (F Inlines)
 inline = do
@@ -1797,7 +1797,7 @@ ender c n = try $ do
 -- Otherwise, emit ccc then the results.
 three :: PandocMonad m => Char -> MarkdownParser m (F Inlines)
 three c = do
-  contents <- mconcat <$> many (notFollowedBy (ender c 1) >> inline)
+  contents <- mconcat <$!> many (notFollowedBy (ender c 1) >> inline)
   (ender c 3 >> updateLastStrPos >> return (B.strong . B.emph <$> contents))
     <|> (ender c 2 >> updateLastStrPos >> one c (B.strong <$> contents))
     <|> (ender c 1 >> updateLastStrPos >> two c (B.emph <$> contents))
@@ -1807,7 +1807,7 @@ three c = do
 -- If you never do hit two cs, emit ** plus inlines parsed.
 two :: PandocMonad m => Char -> F Inlines -> MarkdownParser m (F Inlines)
 two c prefix' = do
-  contents <- mconcat <$> many (try $ notFollowedBy (ender c 2) >> inline)
+  contents <- mconcat <$!> many (try $ notFollowedBy (ender c 2) >> inline)
   (ender c 2 >> updateLastStrPos >>
                 return (B.strong <$> (prefix' <> contents)))
     <|> return (return (B.str $ T.pack [c,c]) <> (prefix' <> contents))
@@ -1816,7 +1816,7 @@ two c prefix' = do
 -- If you never hit a c, emit * plus inlines parsed.
 one :: PandocMonad m => Char -> F Inlines -> MarkdownParser m (F Inlines)
 one c prefix' = do
-  contents <- mconcat <$> many (  (notFollowedBy (ender c 1) >> inline)
+  contents <- mconcat <$!> many (  (notFollowedBy (ender c 1) >> inline)
                            <|> try (string [c,c] >>
                                     notFollowedBy (ender c 1) >>
                                     two c mempty) )
@@ -1833,7 +1833,7 @@ inlinesBetween :: PandocMonad m
                -> MarkdownParser m b
                -> MarkdownParser m (F Inlines)
 inlinesBetween start end =
-  trimInlinesF . mconcat <$> try (start >> many1Till inner end)
+  trimInlinesF . mconcat <$!> try (start >> many1Till inner end)
     where inner      = innerSpace <|>
                        (notFollowedBy' (() <$ whitespace) >> inline)
           innerSpace = try $ whitespace <* notFollowedBy' end
@@ -2251,7 +2251,7 @@ spanHtml = do
   guardEnabled Ext_native_spans
   try $ do
     (TagOpen _ attrs, _) <- htmlTag (~== TagOpen ("span" :: Text) [])
-    contents <- mconcat <$> manyTill inline (htmlTag (~== TagClose ("span" :: Text)))
+    contents <- mconcat <$!> manyTill inline (htmlTag (~== TagClose ("span" :: Text)))
     let ident = fromMaybe "" $ lookup "id" attrs
     let classes = maybe [] T.words $ lookup "class" attrs
     let keyvals = [(k,v) | (k,v) <- attrs, k /= "id" && k /= "class"]
@@ -2268,7 +2268,7 @@ divHtml = do
     oldInHtmlBlock <- stateInHtmlBlock <$> getState
     updateState $ \st -> st{ stateInHtmlBlock = Just "div" }
     optional blanklines
-    contents <- mconcat <$>
+    contents <- mconcat <$!>
                 many (notFollowedBy' (htmlTag (~== TagClose ("div" :: Text)))
                       >> block)
     void (htmlTag (~== TagClose ("div" :: Text))) <|>
@@ -2295,7 +2295,7 @@ divFenced = do
     blankline
     updateState $ \st ->
       st{ stateFencedDivLevel = stateFencedDivLevel st + 1 }
-    bs <- mconcat <$> many (notFollowedBy divFenceEnd >> block)
+    bs <- mconcat <$!> many (notFollowedBy divFenceEnd >> block)
     divFenceEnd <|> (getPosition >>= report . UnclosedDiv openpos)
     updateState $ \st ->
       st{ stateFencedDivLevel = stateFencedDivLevel st - 1 }
@@ -2438,7 +2438,7 @@ suffix = try $ do
               else rest
 
 prefix :: PandocMonad m => MarkdownParser m (F Inlines)
-prefix = trimInlinesF . mconcat <$>
+prefix = trimInlinesF . mconcat <$!>
   manyTill (notFollowedBy (char ';') >> inline) (char ']'
    <|> lookAhead
          (try $ do optional (try (char ';' >> spnl))
@@ -2477,7 +2477,7 @@ singleQuoted :: PandocMonad m => MarkdownParser m (F Inlines)
 singleQuoted = do
   singleQuoteStart
   (try (withQuoteContext InSingleQuote $
-    fmap B.singleQuoted . trimInlinesF . mconcat <$>
+    fmap B.singleQuoted . trimInlinesF . mconcat <$!>
       many1Till inline singleQuoteEnd))
     <|> (return (return (B.str "\8217")))
 
@@ -2488,6 +2488,6 @@ doubleQuoted :: PandocMonad m => MarkdownParser m (F Inlines)
 doubleQuoted = do
   doubleQuoteStart
   (try (withQuoteContext InDoubleQuote $
-    fmap B.doubleQuoted . trimInlinesF . mconcat <$>
+    fmap B.doubleQuoted . trimInlinesF . mconcat <$!>
       many1Till inline doubleQuoteEnd))
     <|> (return (return (B.str "\8220")))
