@@ -65,6 +65,7 @@ import Text.TeXMath
 import Text.Pandoc.Writers.OOXML
 import Text.Pandoc.XML.Tree as XML
 import Data.List (sortBy, intercalate, groupBy)
+import Network.URI (unEscapeString)
 
 -- from wml.xsd EG_RPrBase
 rPrTagOrder :: M.Map Text Int
@@ -1352,12 +1353,12 @@ wrapBookmark ident contents = do
 -- readers, which we want); these are to be used for cross-references.
 -- When the id is otherwise illegal we use a hash of the identifier.
 toBookmarkName :: Text -> Text
-toBookmarkName s
-  | T.length s < 40
-  , T.all (\c -> isAlphaNum c || c == '_') s
-    = "_" <> s
-  | otherwise = "_" <> T.pack (drop 1 (show (hashWith SHA1 (fromText s))))
+toBookmarkName s = "_" <>
+  if T.length s' < 40 && T.all (\c -> isAlphaNum c || c == '_') s'
+     then s'
+     else T.pack (drop 1 (show (hashWith SHA1 (fromText s'))))
   -- we drop 1 because a SHA1 is 40 characters and we need room for the `_`
+ where s' = T.pack $ unEscapeString $ T.unpack s
 
 -- A link's title is written as its ScreenTip (@w:tooltip@).
 tooltipAttr :: Text -> [(Text, Text)]
