@@ -390,6 +390,10 @@ extentToAttr _ = nullAttr
 -- Text held back from a paragraph whose mark is a tracked change
 -- (docxPrevPara) must therefore neither flow into the note from the
 -- body, nor out of the note into the referencing paragraph.
+--
+-- A note is an inline, and the pass that groups the body's list
+-- paragraphs into lists only looks at the blocks it is given, so the
+-- note's own list paragraphs are grouped here.
 notePartsToBlocks :: PandocMonad m => [BodyPart] -> DocxContext m Blocks
 notePartsToBlocks bps = do
   outerPrevPara <- gets docxPrevPara
@@ -397,7 +401,8 @@ notePartsToBlocks bps = do
   blks <- smushBlocks <$> mapM bodyPartToBlocks bps
   leftover <- gets docxPrevPara
   modify $ \s -> s { docxPrevPara = outerPrevPara }
-  return $ if null leftover then blks else blks <> para leftover
+  let blks' = if null leftover then blks else blks <> para leftover
+  return $ fromList $ blocksToDefinitions $ blocksToBullets $ toList blks'
 
 blocksToInlinesWarn :: PandocMonad m => T.Text -> Blocks -> DocxContext m Inlines
 blocksToInlinesWarn cmtId blks = do
