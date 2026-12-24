@@ -633,6 +633,11 @@ pandocToEPUB version opts doc = do
                    metaValueToString $ lookupMeta "toc-title" meta
   currentTime <- lift P.getTimestamp
 
+  -- Create the navEntry using the metadata, all of the various writer options,
+  -- the CSS and HTML helpers, the document and toc title as well as the epub version and all of the sections
+  navEntry <- createNavEntry opts' meta metadata vars cssvars
+                writeHtml tocTitle version (chunkedTOC chunkedDoc)
+
   -- Construct the contentsData
   let contentsData = UTF8.fromTextLazy $ TL.fromStrict $ ppTopElement $
         unode "package" !
@@ -650,7 +655,9 @@ pandocToEPUB version opts doc = do
              , unode "item" ! ([("id","nav")
                                ,("href","nav.xhtml")
                                ,("media-type","application/xhtml+xml")] ++
-                               [("properties","nav") | epub3 ]) $ ()
+                               [("properties",
+                                  T.unwords ("nav" : props navEntry))
+                                 | epub3 ]) $ ()
              ] ++
              [ unode "item" ! [("id","stylesheet" <> tshow n)
                               , ("href", T.pack fp)
@@ -702,11 +709,6 @@ pandocToEPUB version opts doc = do
   -- Create the tocEntry from the metadata together with the sections and title.
   tocEntry <- createTocEntry opts' meta metadata plainTitle
                 (chunkedTOC chunkedDoc)
-
-  -- Create the navEntry using the metadata, all of the various writer options,
-  -- the CSS and HTML helpers, the document and toc title as well as the epub version and all of the sections
-  navEntry <- createNavEntry opts' meta metadata vars cssvars
-                writeHtml tocTitle version (chunkedTOC chunkedDoc)
 
   -- mimetype
   mimetypeEntry <- mkEntry "mimetype" $
@@ -927,6 +929,11 @@ createNavEntry opts meta metadata
           -- can't have <a> elements inside generated links...
           let clean (Link _ ils _) = Span ("", [], []) ils
               clean (Note _)       = Str ""
+              -- image paths are relative to text/, but nav.xhtml
+              -- is one level up:
+              clean (Image attr ils (src, tit))
+                | Just src' <- T.stripPrefix "../" src
+                = Image attr ils (src', tit)
               clean x              = x
           -- render in the host monad, so that a translation table
           -- loaded for one title is reused for the others:
