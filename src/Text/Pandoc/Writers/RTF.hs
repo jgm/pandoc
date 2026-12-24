@@ -247,7 +247,11 @@ escapeSpecial t
 
 -- | Escape strings as needed for rich text format.
 stringToRTF :: Text -> Text
-stringToRTF = handleUnicode . escapeSpecial
+stringToRTF t
+  | T.all plain t = t
+  | otherwise     = handleUnicode $ escapeSpecial t
+ where
+  plain c = c < '\128' && c /= '\t' && c /= '{' && c /= '}' && c /= '\\'
 
 -- | Escape things as needed for code block in RTF.
 codeStringToRTF :: Text -> Text
