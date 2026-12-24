@@ -242,7 +242,10 @@ optToOutputSettings scriptingEngine opts = do
         , writerTableOfContents  = optTableOfContents opts
         , writerListOfFigures    = optListOfFigures opts
         , writerListOfTables     = optListOfTables opts
-        , writerMathMethod       = optMathMethod opts
+        , writerMathMethod       = fromMaybe
+                                    (case format of
+                                      "epub2" -> PlainMath
+                                      _ -> MathML) (optMathMethod opts)
         , writerIncremental      = optIncremental opts
         , writerCiteMethod       = optCiteMethod opts
         , writerNumberSections   = optNumberSections opts
