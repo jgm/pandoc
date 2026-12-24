@@ -18,10 +18,13 @@ import Control.Monad
 import Control.Monad.Reader (ReaderT, runReaderT, asks)
 import Control.Monad.State.Strict (State, runState, get, put)
 import qualified Data.ByteString as B
+import qualified Data.ByteString.Builder as BB
+import qualified Data.ByteString.Lazy as BL
 import Data.Char (chr, isDigit, ord, isAlphaNum)
 import qualified Text.Pandoc.MetaFields as MF
 import Data.Text (Text)
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import Text.Pandoc.Class.PandocMonad (PandocMonad, report)
 import qualified Text.Pandoc.Class.PandocMonad as P
 import Text.Pandoc.Definition
@@ -35,7 +38,6 @@ import Text.DocLayout (render, literal)
 import Text.Pandoc.Walk
 import Text.Pandoc.Writers.Math
 import Text.Pandoc.Writers.Shared
-import Text.Printf (printf)
 import Text.Read (readMaybe)
 import Text.DocTemplates (lookupContext)
 
@@ -49,7 +51,8 @@ rtfEmbedImage opts x@(Image attr _ (src,_)) = catchError
            (imgdata, Just mime)
              | mime' <- T.takeWhile (/=';') mime
              , mime' == "image/jpeg" || mime' == "image/png" -> do
-             let bytes = map (T.pack . printf "%02x") $ B.unpack imgdata
+             let hex = TE.decodeLatin1 $ BL.toStrict $ BB.toLazyByteString $
+                         BB.byteStringHex imgdata
              filetype <-
                 case mime' of
                      "image/jpeg" -> return "\\jpegblip"
@@ -70,7 +73,7 @@ rtfEmbedImage opts x@(Image attr _ (src,_)) = catchError
                         where (xpx, ypx) = sizeInPixels sz
                               (xpt, ypt) = desiredSizeInPoints opts attr sz
              let raw = "{\\pict" <> filetype <> sizeSpec <> " " <>
-                        T.concat bytes <> "}"
+                        hex <> "}"
              if B.null imgdata
                 then do
                   report $ CouldNotFetchResource src "image contained no data"

@@ -55,6 +55,9 @@ import Data.Char (isDigit)
 import Data.Maybe (fromMaybe)
 import Unicode.Char (isXIDContinue)
 import qualified Data.ByteString as B
+import qualified Data.ByteString.Builder as BB
+import qualified Data.ByteString.Lazy as BL
+import qualified Data.Text.Encoding as TE
 
 -- | Convert Pandoc to Typst.
 {-# SPECIALIZE writeTypst :: WriterOptions -> Pandoc -> PandocIO Text #-}
@@ -601,7 +604,11 @@ mkImage opts useBox src attr mbAlt
   eitherImageData = if isData
                        then runPure (fetchItem src)
                        else Left $ PandocSomeError "not a data URI"
-  toArray = parens . hcat . intersperse "," . map (literal . tshow) . B.unpack
+  toArray = literal . TE.decodeLatin1 . BL.toStrict . BB.toLazyByteString .
+              (\bs -> BB.char7 '(' <>
+                        mconcat (intersperse (BB.char7 ',')
+                                   (map BB.word8Dec (B.unpack bs))) <>
+                        BB.char7 ')')
   attrs = dimAttrs <> altAttr
   coreImage = "image" <> parens
     (case eitherImageData of
