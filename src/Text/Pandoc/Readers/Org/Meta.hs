@@ -30,7 +30,7 @@ import Text.Pandoc.Definition
 import Text.Pandoc.Shared (blocksToInlines, safeRead)
 import Text.Pandoc.URI (urlEncode)
 
-import Control.Monad (mzero, void)
+import Control.Monad ((<$!>), mzero, void)
 import Data.Char (isAlphaNum, isDigit)
 import Data.List (intercalate, intersperse)
 import Data.Map (Map)
@@ -239,7 +239,7 @@ emphChars = do
 lineOfInlines :: PandocMonad m => OrgParser m (F Inlines)
 lineOfInlines = do
   updateLastPreCharPos
-  trimInlinesF . mconcat <$> manyTill inline newline
+  trimInlinesF . mconcat <$!> manyTill inline newline
 
 -- | Parses ToDo sequences / keywords like @TODO DOING | DONE@.
 todoSequence :: Monad m => OrgParser m TodoSequence
