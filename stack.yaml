@@ -38,8 +38,9 @@ extra-deps:
   commit: e7f6f42aacbb85dc7d0223662aed30500b435c86
 - doctemplates-0.12
 - doclayout-0.6.1
-- commonmark-0.4
-- commonmark-extensions-0.3
+- git: https://github.com/jgm/commonmark-hs.git
+  commit: a28dbfb33e18423e392e01bff71bd8d0ea8fac02
+  subdirs: [commonmark, commonmark-extensions]
 - commonmark-pandoc-0.3.1
 - pandoc-types-1.24
 - pandoc-lua-marshal-0.4

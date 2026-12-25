@@ -115,3 +115,15 @@ source-repository-package
   location: https://github.com/jgm/zip-archive.git
   tag: 755b3df483df5cb754142bd44d4ed687de2827db
 
+source-repository-package
+  type: git
+  location: https://github.com/jgm/commonmark-hs.git
+  tag: a28dbfb33e18423e392e01bff71bd8d0ea8fac02
+  subdir: commonmark
+
+source-repository-package
+  type: git
+  location: https://github.com/jgm/commonmark-hs.git
+  tag: a28dbfb33e18423e392e01bff71bd8d0ea8fac02
+  subdir: commonmark-extensions
+
