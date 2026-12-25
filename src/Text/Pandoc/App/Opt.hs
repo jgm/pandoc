@@ -45,9 +45,9 @@ import Text.Pandoc.Filter (Filter (..))
 import Text.Pandoc.Logging (Verbosity (WARNING), LogMessage(..))
 import Text.Pandoc.Options (TopLevelDivision (TopLevelDefault),
                             TrackChanges (AcceptChanges),
-                            WrapOption (WrapAuto), MathMethod (MathML),
+                            WrapOption (WrapAuto),
                             ReferenceLocation (EndOfDocument),
-                            CaptionPosition (..),
+                            CaptionPosition (..), MathMethod,
                             ObfuscationMethod (NoObfuscation),
                             CiteMethod (Citeproc),
                             pattern DefaultHighlightingString)
@@ -189,7 +189,7 @@ data Opt = Opt
     , optSyntaxDefinitions     :: [FilePath]  -- ^ xml syntax defs to load
     , optSyntaxHighlighting    :: Text -- ^ Syntax highlighting method for code
     , optTopLevelDivision      :: TopLevelDivision -- ^ Type of the top-level divisions
-    , optMathMethod            :: MathMethod -- ^ Method to print HTML math
+    , optMathMethod            :: Maybe MathMethod -- ^ Method to print HTML math
     , optAbbreviations         :: Maybe FilePath -- ^ Path to abbrevs file
     , optReferenceDoc          :: Maybe FilePath -- ^ Path of reference doc
     , optSplitLevel            :: Int     -- ^ Header level at which to split documents in epub and chunkedhtml
@@ -276,8 +276,7 @@ instance FromJSON Opt where
        <*> o .:? "syntax-definitions" .!= optSyntaxDefinitions defaultOpts
        <*> o .:? "syntax-highlighting" .!= optSyntaxHighlighting defaultOpts
        <*> o .:? "top-level-division" .!= optTopLevelDivision defaultOpts
-       <*> ((o .: "math-method") <|> (o .: "html-math-method") <|>
-              pure (optMathMethod defaultOpts))
+       <*> (o .: "math-method" <|> o .: "html-math-method")
        <*> o .:? "abbreviations"
        <*> o .:? "reference-doc"
        <*> ((o .:? "split-level") <|> (o .:? "epub-chapter-level"))
@@ -900,7 +899,7 @@ defaultOpts = Opt
     , optSyntaxDefinitions     = []
     , optSyntaxHighlighting    = DefaultHighlightingString
     , optTopLevelDivision      = TopLevelDefault
-    , optMathMethod            = MathML
+    , optMathMethod            = Nothing
     , optAbbreviations         = Nothing
     , optReferenceDoc          = Nothing
     , optSplitLevel            = 1

@@ -1121,7 +1121,7 @@ options =
                                      <> ",\"url\": " <> show val <> "}"
                      case decode (UTF8.fromStringLazy json) of
                        Just method ->
-                         return opt { optMathMethod = method }
+                         return opt { optMathMethod = Just method }
                        Nothing -> optError $ PandocOptionError $
                            "Unknown math-method '" <> T.pack arg <>
                            "'.  Expected one of: " <>
@@ -1136,7 +1136,7 @@ options =
                   (\opt -> do
                       deprecatedOption "--mathml"
                         "Use --math-method=mathml instead."
-                      return opt { optMathMethod = MathML }))
+                      return opt { optMathMethod = Just MathML }))
                  OptFlag
                  (T.pack "Use MathML for HTML math")
 
@@ -1146,7 +1146,7 @@ options =
                       deprecatedOption "--webtex"
                         "Use --math-method=webtex[:URL] instead."
                       let url' = maybe defaultWebTeXURL T.pack arg
-                      return opt { optMathMethod = WebTeX url' })
+                      return opt { optMathMethod = Just (WebTeX url') })
                   "URL")
                  OptFlag
                  (T.pack "Use WebTeX for HTML math")
@@ -1157,7 +1157,7 @@ options =
                       deprecatedOption "--mathjax"
                         "Use --math-method=mathjax[:URL] instead."
                       let url' = maybe defaultMathJaxURL T.pack arg
-                      return opt { optMathMethod = MathJax url'})
+                      return opt { optMathMethod = Just (MathJax url') })
                   "URL")
                  OptFlag
                  (T.pack "Use MathJax for HTML math")
@@ -1168,7 +1168,7 @@ options =
                       deprecatedOption "--katex"
                         "Use --math-method=katex[:URL] instead."
                       return opt
-                        { optMathMethod = KaTeX $
+                        { optMathMethod = Just $ KaTeX $
                            maybe defaultKaTeXURL T.pack arg })
                   "URL")
                   OptFlag
@@ -1179,7 +1179,7 @@ options =
                   (\opt -> do
                       deprecatedOption "--gladtex"
                         "Use --math-method=gladtex[:URL] instead."
-                      return opt { optMathMethod = GladTeX }))
+                      return opt { optMathMethod = Just GladTeX }))
                  OptFlag
                  (T.pack "Use gladTeX for HTML math")
 
