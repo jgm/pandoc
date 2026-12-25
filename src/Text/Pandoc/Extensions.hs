@@ -652,6 +652,7 @@ getAllExtensions f = universalExtensions <> getAll f
   getAll "dokuwiki"        = autoIdExtensions <>
     extensionsFromList
     [ Ext_tex_math_dollars
+    , Ext_emoji
     , Ext_raw_html
     , Ext_smart ]
   getAll "tikiwiki"        = autoIdExtensions
