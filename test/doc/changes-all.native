@@ -1,0 +1,68 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "This"
+      , Space
+      , Str "paragraph"
+      , Space
+      , Str "has"
+      , Space
+      , Span
+          ( ""
+          , [ "insertion" ]
+          , [ ( "author" , "Alice" )
+            , ( "date" , "2026-01-01T00:00:00Z" )
+            ]
+          )
+          [ Str "inserted" , Space , Str "text" ]
+      , Space
+      , Str "and"
+      , Space
+      , Span
+          ( ""
+          , [ "deletion" ]
+          , [ ( "author" , "Bob" )
+            , ( "date" , "2026-01-02T00:00:00Z" )
+            ]
+          )
+          [ Str "deleted" , Space , Str "text" ]
+      , Space
+      , Str "in"
+      , Space
+      , Str "it."
+      ]
+  , Para
+      [ Str "This"
+      , Space
+      , Str "one"
+      , Space
+      , Str "has"
+      , Space
+      , Span
+          ( ""
+          , [ "comment-start" ]
+          , [ ( "comment-id" , "0" ) , ( "author" , "Carol" ) ]
+          )
+          [ Str "This"
+          , Space
+          , Str "is"
+          , Space
+          , Str "the"
+          , Space
+          , Str "comment."
+          ]
+      , Str "a"
+      , Space
+      , Str "commented"
+      , Space
+      , Str "phrase"
+      , Span
+          ( "" , [ "comment-end" ] , [ ( "comment-id" , "0" ) ] ) []
+      , Space
+      , Str "in"
+      , Space
+      , Str "the"
+      , Space
+      , Str "middle."
+      ]
+  ]

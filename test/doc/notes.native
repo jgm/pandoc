@@ -1,0 +1,96 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "A"
+      , Space
+      , Str "paragraph"
+      , Space
+      , Str "with"
+      , Space
+      , Str "a"
+      , Space
+      , Str "footnote."
+      , Note [ Para [ Str "First" , Space , Str "footnote." ] ]
+      , Space
+      , Str "And"
+      , Space
+      , Str "another"
+      , Space
+      , Str "one."
+      , Note
+          [ Para
+              [ Str "Second"
+              , Space
+              , Str "footnote"
+              , Space
+              , Str "with"
+              , Space
+              , Emph [ Str "emphasis" ]
+              , Space
+              , Str "and"
+              , Space
+              , Str "two"
+              , Space
+              , Str "paragraphs."
+              ]
+          , Para
+              [ Str "The"
+              , Space
+              , Str "second"
+              , Space
+              , Str "paragraph."
+              ]
+          ]
+      ]
+  , Para
+      [ Str "Text"
+      , Space
+      , Str "with"
+      , Space
+      , Str "a"
+      , Space
+      , Link
+          ( "" , [] , [] )
+          [ Str "link"
+          , Space
+          , Str "to"
+          , Space
+          , Str "the"
+          , Space
+          , Str "section"
+          , Space
+          , Str "below"
+          ]
+          ( "#target-section" , "" )
+      , Space
+      , Str "and"
+      , Space
+      , Str "an"
+      , Space
+      , Link
+          ( "" , [] , [] )
+          [ Str "external" , Space , Str "link" ]
+          ( "https://example.com/path?q=1" , "" )
+      , Str "."
+      ]
+  , Header
+      1
+      ( "target-section" , [] , [] )
+      [ Str "Target" , Space , Str "section" ]
+  , Para
+      [ Str "Final"
+      , Note
+          [ Para [ Str "An" , Space , Str "endnote!" ]
+          , Para
+              [ Str "With"
+              , Space
+              , Str "two"
+              , Space
+              , Str "paragraphs."
+              ]
+          ]
+      , Space
+      , Str "paragraph."
+      , Note [ Para [ Str "Third" , Space , Str "footnote." ] ]
+      ]
+  ]

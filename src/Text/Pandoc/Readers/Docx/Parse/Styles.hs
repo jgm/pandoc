@@ -18,7 +18,7 @@ Type machinery and code for extraction and manipulation of docx styles
 
 module Text.Pandoc.Readers.Docx.Parse.Styles (
     CharStyleId(..)
-  , CharStyle
+  , CharStyle(..)
   , ParaStyleId(..)
   , ParStyle(..)
   , TableStyleId(..)
@@ -37,7 +37,6 @@ module Text.Pandoc.Readers.Docx.Parse.Styles (
   , archiveToStyles'
   , getStyleId
   , getStyleName
-  , cStyleData
   , fromStyleName
   , fromStyleId
   , stringToInteger

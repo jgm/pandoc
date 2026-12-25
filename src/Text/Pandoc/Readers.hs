@@ -26,6 +26,7 @@ module Text.Pandoc.Readers
     Reader (..)
   , readers
   , readAsciiDoc
+  , readDoc
   , readDocx
   , readPptx
   , readXlsx
@@ -90,6 +91,7 @@ import Text.Pandoc.Readers.CommonMark
 import Text.Pandoc.Readers.Markdown
 import Text.Pandoc.Readers.Creole
 import Text.Pandoc.Readers.DocBook
+import Text.Pandoc.Readers.Doc
 import Text.Pandoc.Readers.Docx
 import Text.Pandoc.Readers.Pptx
 import Text.Pandoc.Readers.Xlsx
@@ -163,6 +165,7 @@ readers = [("native"       , TextReader readNative)
           ,("haddock"      , TextReader readHaddock)
           ,("twiki"        , TextReader readTWiki)
           ,("tikiwiki"     , TextReader readTikiWiki)
+          ,("doc"          , ByteStringReader readDoc)
           ,("docx"         , ByteStringReader readDocx)
           ,("pptx"         , ByteStringReader readPptx)
           ,("xlsx"         , ByteStringReader readXlsx)

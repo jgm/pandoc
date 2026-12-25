@@ -1,0 +1,50 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "A"
+      , Space
+      , Str "paragraph"
+      , Space
+      , Str "before."
+      ]
+  , Para
+      [ Str "Text"
+      , Space
+      , Str "before"
+      , Space
+      , Str "the"
+      , Space
+      , Str "box."
+      ]
+  , Para
+      [ Str "First"
+      , Space
+      , Str "paragraph"
+      , Space
+      , Str "in"
+      , Space
+      , Str "the"
+      , Space
+      , Str "box."
+      ]
+  , Para
+      [ Emph
+          [ Str "Second,"
+          , Space
+          , Str "in"
+          , Space
+          , Str "italics."
+          ]
+      ]
+  , Para
+      [ Str "Text"
+      , Space
+      , Str "after"
+      , Space
+      , Str "the"
+      , Space
+      , Str "box."
+      ]
+  , Para
+      [ Str "A" , Space , Str "paragraph" , Space , Str "after." ]
+  ]

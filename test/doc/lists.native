@@ -1,0 +1,70 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "Before" , Space , Str "the" , Space , Str "list." ]
+  , BulletList
+      [ [ Plain [ Str "bullet" , Space , Str "one" ] ]
+      , [ Plain [ Str "bullet" , Space , Str "two" ]
+        , BulletList
+            [ [ Plain
+                  [ Str "nested"
+                  , Space
+                  , Str "bullet"
+                  , Space
+                  , Str "a"
+                  ]
+              ]
+            , [ Plain
+                  [ Str "nested"
+                  , Space
+                  , Str "bullet"
+                  , Space
+                  , Str "b"
+                  ]
+              , BulletList
+                  [ [ Plain [ Str "third" , Space , Str "level" ] ] ]
+              ]
+            ]
+        ]
+      , [ Plain [ Str "bullet" , Space , Str "three" ] ]
+      ]
+  , OrderedList
+      ( 1 , Decimal , Period )
+      [ [ Plain [ Str "first" ] ]
+      , [ Plain [ Str "second" ]
+        , OrderedList
+            ( 1 , LowerAlpha , Period )
+            [ [ Plain [ Str "sub" , Space , Str "a" ] ]
+            , [ Plain [ Str "sub" , Space , Str "b" ] ]
+            ]
+        ]
+      , [ Plain [ Str "third" ] ]
+      ]
+  , Para [ Str "Interrupting" , Space , Str "paragraph." ]
+  , OrderedList
+      ( 5 , Decimal , Period )
+      [ [ Plain
+            [ Str "starts" , Space , Str "at" , Space , Str "five" ]
+        ]
+      , [ Plain [ Str "six" ] ]
+      ]
+  , OrderedList
+      ( 1 , LowerRoman , Period )
+      [ [ Plain [ Str "roman" , Space , Str "one" ] ]
+      , [ Plain [ Str "roman" , Space , Str "two" ] ]
+      ]
+  , OrderedList
+      ( 1 , UpperAlpha , Period )
+      [ [ Plain [ Str "upper" , Space , Str "letter" ] ]
+      , [ Plain
+            [ Str "upper" , Space , Str "letter" , Space , Str "two" ]
+        ]
+      ]
+  , BulletList
+      [ [ Para [ Str "item" , Space , Str "with" ]
+        , Para
+            [ Str "a" , Space , Str "second" , Space , Str "paragraph" ]
+        ]
+      , [ Para [ Str "last" , Space , Str "item" ] ]
+      ]
+  ]

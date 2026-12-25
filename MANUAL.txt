@@ -245,6 +245,7 @@ header when requesting a document from a URL:
     - `csv` ([CSV] table)
     - `tsv` ([TSV] table)
     - `djot` ([Djot markup])
+    - `doc` ([Word doc], the binary format of Word 97–2003)
     - `docbook` ([DocBook])
     - `docx` ([Word docx])
     - `dokuwiki` ([DokuWiki markup])
@@ -597,6 +598,7 @@ header when requesting a document from a URL:
 [`asciidoc-py`]: https://github.com/asciidoc-py/asciidoc-py
 [DZSlides]: https://paulrouget.com/dzslides/
 [Word docx]: https://en.wikipedia.org/wiki/Office_Open_XML
+[Word doc]: https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-doc
 [PDF]: https://www.adobe.com/pdf/
 [reveal.js]: https://revealjs.com/
 [FictionBook2]: http://www.fictionbook.org/index.php/Eng:XML_Schema_Fictionbook_2.1
@@ -791,7 +793,7 @@ header when requesting a document from a URL:
     `track-changes=all` produces a span with the class
     `paragraph-insertion`/`paragraph-deletion` before the
     affected paragraph break. This option only affects the docx
-    reader.
+    and doc readers.
 
 `--extract-media=`*DIR*|*FILE*`.zip`
 
@@ -3998,7 +4000,7 @@ omitted.
 This extension can be enabled/disabled for the following formats:
 
 input formats
-:  `docx`, `html`
+:  `doc`, `docx`, `html`
 
 output formats
 :  `docx`, `odt`, `opendocument`, `html`, `latex`
@@ -4054,8 +4056,8 @@ output formats
 
 ### Extension: `styles` ### {#ext-styles}
 
-When converting from docx, add `custom-styles` attributes
-for all docx styles, regardless of whether pandoc understands
+When converting from docx or doc, add `custom-styles` attributes
+for all styles, regardless of whether pandoc understands
 the meanings of these styles. Because attributes cannot be
 added directly to paragraphs or text in the pandoc AST,
 paragraph styles will cause Divs to be created and character
@@ -4076,7 +4078,7 @@ A heading gets a `custom-style` attribute if its style is not the
 standard one for its level.
 
 input formats
-:  `docx`, `odt`, `fodt`
+:  `doc`, `docx`, `odt`, `fodt`
 
 ### Extension: `amuse` ###
 
@@ -4110,7 +4112,7 @@ be used to render native pandoc citations.
 
 ### Extension: `citations` (docx) {#docx-citations}
 
-When `citations` is enabled in `docx`, citations inserted
+When `citations` is enabled in `docx` or `doc`, citations inserted
 by Zotero or Mendeley or EndNote plugins will be parsed as native
 pandoc citations.  (Otherwise, the formatted citations generated
 by the bibliographic software will be parsed as regular text.)

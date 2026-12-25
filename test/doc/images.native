@@ -1,0 +1,82 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "An"
+      , Space
+      , Str "inline"
+      , Space
+      , Str "PNG"
+      , Space
+      , Image
+          ( ""
+          , []
+          , [ ( "width" , "1.5in" ) , ( "height" , "1.0in" ) ]
+          )
+          []
+          ( "media/d65184d3e470d649f264a1028e9fa60dd8a430e4.png"
+          , ""
+          )
+      , Space
+      , Str "in"
+      , Space
+      , Str "a"
+      , Space
+      , Str "sentence."
+      ]
+  , Para
+      [ Str "An"
+      , Space
+      , Str "inline"
+      , Space
+      , Str "JPEG"
+      , Space
+      , Image
+          ( ""
+          , []
+          , [ ( "width" , "1.0in" ) , ( "height" , "1.0in" ) ]
+          )
+          []
+          ( "media/f9d88c3dbe18f6a7f5670e994a947d51216cdf0e.jpg"
+          , ""
+          )
+      , Space
+      , Str "here."
+      ]
+  , Figure
+      ( "" , [] , [] )
+      (Caption
+         Nothing
+         [ Para
+             [ Str "A"
+             , Space
+             , Str "figure"
+             , Space
+             , Str "with"
+             , Space
+             , Str "a"
+             , Space
+             , Str "caption"
+             ]
+         ])
+      [ Plain
+          [ Image
+              ( ""
+              , []
+              , [ ( "width" , "3.0in" ) , ( "height" , "2.0in" ) ]
+              )
+              []
+              ( "media/d65184d3e470d649f264a1028e9fa60dd8a430e4.png"
+              , ""
+              )
+          ]
+      ]
+  , Para
+      [ Str "Text"
+      , Space
+      , Str "after"
+      , Space
+      , Str "the"
+      , Space
+      , Str "figure."
+      ]
+  ]

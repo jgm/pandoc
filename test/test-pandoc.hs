@@ -12,6 +12,7 @@ import qualified Tests.Command
 import qualified Tests.ImageSize
 import qualified Tests.Old
 import qualified Tests.Readers.Creole
+import qualified Tests.Readers.Doc
 import qualified Tests.Readers.Docx
 import qualified Tests.Readers.Pptx
 import qualified Tests.Readers.Xlsx
@@ -106,6 +107,7 @@ tests pandocPath = testGroup "pandoc tests"
           , testGroup "Org" Tests.Readers.Org.tests
           , testGroup "RST" Tests.Readers.RST.tests
           , testGroup "RTF" Tests.Readers.RTF.tests
+          , testGroup "Doc" Tests.Readers.Doc.tests
           , testGroup "Docx" Tests.Readers.Docx.tests
           , testGroup "Pptx" Tests.Readers.Pptx.tests
           , testGroup "Xlsx" Tests.Readers.Xlsx.tests

@@ -32,6 +32,9 @@ module Text.Pandoc.Readers.Docx.Parse ( Docx(..)
                                       , ParIndentation(..)
                                       , Justification(..)
                                       , ParagraphStyle(..)
+                                      , defaultParagraphStyle
+                                      , defaultTblLook
+                                      , addCaptioned
                                       , ParStyle
                                       , CharStyle(cStyleData)
                                       , Row(..)

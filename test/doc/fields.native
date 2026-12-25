@@ -1,0 +1,102 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "As"
+      , Space
+      , Str "shown"
+      , Space
+      , Str "(Doe"
+      , Space
+      , Str "2020)"
+      , Space
+      , Str "and"
+      , Space
+      , Str "elsewhere"
+      , Space
+      , Str "(Roe"
+      , Space
+      , Str "2019,"
+      , Space
+      , Str "12),"
+      , Space
+      , Str "things"
+      , Space
+      , Str "are"
+      , Space
+      , Str "so."
+      ]
+  , Para
+      [ Str "A"
+      , Space
+      , Str "link"
+      , Space
+      , Str "whose"
+      , Space
+      , Str "text"
+      , Space
+      , Str "spans"
+      , Space
+      , Str "paragraphs:"
+      , Space
+      , Link
+          ( "" , [] , [] )
+          [ Str "first" , Space , Str "part" ]
+          ( "https://example.com/" , "" )
+      ]
+  , Para
+      [ Link
+          ( "" , [] , [] )
+          [ Str "second" , Space , Str "part" ]
+          ( "https://example.com/" , "" )
+      , Space
+      , Str "after"
+      , Space
+      , Str "the"
+      , Space
+      , Str "link."
+      ]
+  , Para [ Str "References" ]
+  , Para
+      [ Str "Doe,"
+      , Space
+      , Str "Jane."
+      , Space
+      , Str "2020."
+      , Space
+      , Str "A"
+      , Space
+      , Str "Book"
+      , Space
+      , Str "About"
+      , Space
+      , Str "Things."
+      , Space
+      , Str "Example"
+      , Space
+      , Str "Press."
+      ]
+  , Para
+      [ Str "Roe,"
+      , Space
+      , Str "Richard."
+      , Space
+      , Str "2019."
+      , Space
+      , Str "\8220An"
+      , Space
+      , Str "Article.\8221"
+      , Space
+      , Str "Journal"
+      , Space
+      , Str "of"
+      , Space
+      , Str "Examples."
+      ]
+  , Para
+      [ Str "After"
+      , Space
+      , Str "the"
+      , Space
+      , Str "bibliography."
+      ]
+  ]

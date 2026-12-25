@@ -1,0 +1,159 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Header
+      1
+      ( "heading-one" , [] , [] )
+      [ Str "Heading" , Space , Str "One" ]
+  , Para
+      [ Str "A"
+      , Space
+      , Str "paragraph"
+      , Space
+      , Str "with"
+      , Space
+      , Strong [ Str "bold" ]
+      , Str ","
+      , Space
+      , Emph [ Str "italic" ]
+      , Str ","
+      , Space
+      , Str "and"
+      , Space
+      , Strikeout [ Str "strike" ]
+      , Space
+      , Str "text."
+      , Space
+      , Str "Also"
+      , Space
+      , Str "H"
+      , Subscript [ Str "2" ]
+      , Str "O"
+      , Space
+      , Str "and"
+      , Space
+      , Str "x"
+      , Superscript [ Str "2" ]
+      , Str "."
+      ]
+  , Header
+      2
+      ( "heading-two" , [] , [] )
+      [ Str "Heading" , Space , Str "Two" ]
+  , Para
+      [ Str "Second"
+      , Space
+      , Str "paragraph"
+      , Space
+      , Str "with"
+      , Space
+      , Str "a"
+      , Space
+      , Link
+          ( "" , [] , [] )
+          [ Str "link" ]
+          ( "https://pandoc.org/" , "" )
+      , Space
+      , Str "and"
+      , Space
+      , Str "a"
+      , Space
+      , Str "footnote."
+      , Note
+          [ Para
+              [ Str "The"
+              , Space
+              , Str "footnote"
+              , Space
+              , Str "text."
+              ]
+          ]
+      ]
+  , BulletList
+      [ [ Plain [ Str "bullet" , Space , Str "one" ] ]
+      , [ Plain [ Str "bullet" , Space , Str "two" ]
+        , BulletList
+            [ [ Plain [ Str "nested" , Space , Str "bullet" ] ] ]
+        ]
+      , [ Plain [ Str "bullet" , Space , Str "three" ] ]
+      ]
+  , OrderedList
+      ( 1 , Decimal , Period )
+      [ [ Plain [ Str "first" ] ]
+      , [ Plain [ Str "second" ] ]
+      , [ Plain [ Str "third" ] ]
+      ]
+  , Table
+      ( "" , [] , [] )
+      (Caption Nothing [])
+      [ ( AlignDefault , ColWidth 0.4235294117647059 )
+      , ( AlignDefault , ColWidth 0.4234224598930481 )
+      ]
+      (TableHead
+         ( "" , [] , [] )
+         [ Row
+             ( "" , [] , [] )
+             [ Cell
+                 ( "" , [] , [] )
+                 AlignDefault
+                 (RowSpan 1)
+                 (ColSpan 1)
+                 [ Plain [ Str "Col" , Space , Str "A" ] ]
+             , Cell
+                 ( "" , [] , [] )
+                 AlignDefault
+                 (RowSpan 1)
+                 (ColSpan 1)
+                 [ Plain [ Str "Col" , Space , Str "B" ] ]
+             ]
+         ])
+      [ TableBody
+          ( "" , [] , [] )
+          (RowHeadColumns 0)
+          []
+          [ Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "a1" ] ]
+              , Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "b1" ] ]
+              ]
+          , Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "a2" ] ]
+              , Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "b2" ] ]
+              ]
+          ]
+      ]
+      (TableFoot ( "" , [] , [] ) [])
+  , Para
+      [ Str "Unicode:"
+      , Space
+      , Str "caf\233,"
+      , Space
+      , Str "\917\955\955\951\957\953\954\940,"
+      , Space
+      , Str "\26085\26412\35486"
+      , Space
+      , Str "\8212"
+      , Space
+      , Str "\8220quotes\8221."
+      ]
+  ]

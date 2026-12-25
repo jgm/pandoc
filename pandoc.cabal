@@ -29,7 +29,7 @@ description:     Pandoc is a Haskell library for converting from one markup
                  - Outline formats (OPML)
                  - Bibliography formats (BibTeX, BibLaTeX, CSL JSON, CSL YAML,
                    RIS)
-                 - Word processor formats (Docx, RTF, ODT, FODT)
+                 - Word processor formats (Doc, Docx, RTF, ODT, FODT)
                  - Interactive notebook formats (Jupyter notebook ipynb)
                  - Page layout formats (InDesign ICML)
                  - Wiki markup formats (MediaWiki, DokuWiki, TikiWiki, TWiki,
@@ -456,6 +456,8 @@ extra-source-files:
                  test/fb2/reader/*.fb2
                  test/fb2/reader/*.native
                  test/fb2/test.jpg
+                 test/doc/*.doc
+                 test/doc/*.native
                  test/docx/*.docx
                  test/docx/golden/*.docx
                  test/docx/*.native
@@ -538,7 +540,7 @@ library
                  array                 >= 0.5      && < 0.6,
                  attoparsec            >= 0.12     && < 0.15,
                  base64-bytestring     >= 0.1      && < 1.3,
-                 binary                >= 0.7      && < 0.11,
+                 binary                >= 0.8.1    && < 0.11,
                  blaze-html            >= 0.9      && < 0.10,
                  blaze-markup          >= 0.8      && < 0.9,
                  bytestring            >= 0.9      && < 0.13,
@@ -652,6 +654,7 @@ library
                    Text.Pandoc.Readers.TWiki,
                    Text.Pandoc.Readers.TikiWiki,
                    Text.Pandoc.Readers.Txt2Tags,
+                   Text.Pandoc.Readers.Doc,
                    Text.Pandoc.Readers.Docx,
                    Text.Pandoc.Readers.Pptx,
                    Text.Pandoc.Readers.Xlsx,
@@ -759,7 +762,16 @@ library
                    Text.Pandoc.Parsing.Smart,
                    Text.Pandoc.Parsing.State,
                    Text.Pandoc.Parsing.Future,
+                   Text.Pandoc.Readers.Doc.Bytes,
+                   Text.Pandoc.Readers.Doc.CFB,
+                   Text.Pandoc.Readers.Doc.Fib,
+                   Text.Pandoc.Readers.Doc.Fkp,
+                   Text.Pandoc.Readers.Doc.Lists,
+                   Text.Pandoc.Readers.Doc.Picture,
+                   Text.Pandoc.Readers.Doc.Pieces,
+                   Text.Pandoc.Readers.Doc.Props,
                    Text.Pandoc.Readers.Docx.Lists,
+                   Text.Pandoc.Readers.Docx.Output,
                    Text.Pandoc.Readers.Docx.Combine,
                    Text.Pandoc.Readers.Docx.Parse,
                    Text.Pandoc.Readers.Docx.Parse.Styles,
@@ -915,6 +927,7 @@ test-suite test-pandoc
                   Tests.Readers.Org.Shared
                   Tests.Readers.RST
                   Tests.Readers.RTF
+                  Tests.Readers.Doc
                   Tests.Readers.Docx
                   Tests.Readers.Pptx
                   Tests.Readers.Xlsx

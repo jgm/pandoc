@@ -1,0 +1,106 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "First"
+      , Space
+      , Str "paragraph,"
+      , Space
+      , Str "which"
+      , Space
+      , Str "has"
+      , Space
+      , Str "a"
+      , Space
+      , Str "floating"
+      , Space
+      , Str "picture"
+      , Space
+      , Str "anchored"
+      , Space
+      , Str "to"
+      , Space
+      , Str "it:"
+      , Space
+      , Image
+          ( ""
+          , []
+          , [ ( "width" , "1.4993055555555554in" )
+            , ( "height" , "0.99375in" )
+            ]
+          )
+          []
+          ( "media/d65184d3e470d649f264a1028e9fa60dd8a430e4.png"
+          , ""
+          )
+      , Space
+      , Str "The"
+      , Space
+      , Str "text"
+      , Space
+      , Str "continues"
+      , Space
+      , Str "after"
+      , Space
+      , Str "the"
+      , Space
+      , Str "anchor."
+      ]
+  , Para
+      [ Str "Second"
+      , Space
+      , Str "paragraph"
+      , Space
+      , Str "with"
+      , Space
+      , Str "an"
+      , Space
+      , Str "inline"
+      , Space
+      , Str "picture"
+      , Space
+      , Image
+          ( ""
+          , []
+          , [ ( "width" , "1.0in" ) , ( "height" , "1.0in" ) ]
+          )
+          []
+          ( "media/f9d88c3dbe18f6a7f5670e994a947d51216cdf0e.jpg"
+          , ""
+          )
+      , Space
+      , Str "for"
+      , Space
+      , Str "comparison."
+      ]
+  , Para
+      [ Str "Third"
+      , Space
+      , Str "paragraph,"
+      , Space
+      , Str "with"
+      , Space
+      , Str "a"
+      , Space
+      , Str "floating"
+      , Space
+      , Str "moon:"
+      , Space
+      , Image
+          ( ""
+          , []
+          , [ ( "width" , "1.9993055555555554in" )
+            , ( "height" , "1.99375in" )
+            ]
+          )
+          []
+          ( "media/f9d88c3dbe18f6a7f5670e994a947d51216cdf0e.jpg"
+          , ""
+          )
+      , Space
+      , Str "and"
+      , Space
+      , Str "more"
+      , Space
+      , Str "text."
+      ]
+  ]

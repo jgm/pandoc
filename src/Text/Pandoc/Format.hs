@@ -182,7 +182,7 @@ formatFromFilePath x =
     ".db"       -> defFlavor "docbook"
     ".dj"       -> defFlavor "djot"
     ".djvu"     -> defFlavor "djvu" -- so we get an "unknown reader" error
-    ".doc"      -> defFlavor "doc"  -- so we get an "unknown reader" error
+    ".doc"      -> defFlavor "doc"
     ".docx"     -> defFlavor "docx"
     ".dokuwiki" -> defFlavor "dokuwiki"
     ".epub"     -> defFlavor "epub"

@@ -1,0 +1,154 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList
+          [ ( "references"
+            , MetaList
+                [ MetaMap
+                    (fromList
+                       [ ( "author"
+                         , MetaList
+                             [ MetaMap
+                                 (fromList
+                                    [ ( "family" , MetaString "Doe" )
+                                    , ( "given" , MetaString "Jane" )
+                                    ])
+                             ]
+                         )
+                       , ( "id" , MetaString "101" )
+                       , ( "issued" , MetaString "2020" )
+                       , ( "publisher"
+                         , MetaInlines
+                             [ Str "Example" , Space , Str "Press" ]
+                         )
+                       , ( "title"
+                         , MetaInlines
+                             [ Str "A"
+                             , Space
+                             , Str "Book"
+                             , Space
+                             , Str "About"
+                             , Space
+                             , Str "Things"
+                             ]
+                         )
+                       , ( "type" , MetaString "book" )
+                       ])
+                , MetaMap
+                    (fromList
+                       [ ( "author"
+                         , MetaList
+                             [ MetaMap
+                                 (fromList
+                                    [ ( "family" , MetaString "Roe" )
+                                    , ( "given" , MetaString "Richard" )
+                                    ])
+                             ]
+                         )
+                       , ( "container-title"
+                         , MetaInlines
+                             [ Str "Journal"
+                             , Space
+                             , Str "of"
+                             , Space
+                             , Str "Examples"
+                             ]
+                         )
+                       , ( "id" , MetaString "102" )
+                       , ( "issued" , MetaString "2019" )
+                       , ( "title"
+                         , MetaInlines
+                             [ Str "An" , Space , Str "Article" ]
+                         )
+                       , ( "type" , MetaString "article-journal" )
+                       ])
+                ]
+            )
+          ]
+    }
+  [ Para
+      [ Str "As"
+      , Space
+      , Str "shown"
+      , Space
+      , Cite
+          [ Citation
+              { citationId = "101"
+              , citationPrefix = []
+              , citationSuffix = []
+              , citationMode = NormalCitation
+              , citationNoteNum = 0
+              , citationHash = 0
+              }
+          ]
+          [ Str "(Doe" , Space , Str "2020)" ]
+      , Space
+      , Str "and"
+      , Space
+      , Str "elsewhere"
+      , Space
+      , Cite
+          [ Citation
+              { citationId = "102"
+              , citationPrefix = []
+              , citationSuffix =
+                  [ Str ","
+                  , Space
+                  , Str "page"
+                  , Space
+                  , Str "12"
+                  , Space
+                  ]
+              , citationMode = NormalCitation
+              , citationNoteNum = 0
+              , citationHash = 0
+              }
+          ]
+          [ Str "(Roe" , Space , Str "2019," , Space , Str "12)" ]
+      , Str ","
+      , Space
+      , Str "things"
+      , Space
+      , Str "are"
+      , Space
+      , Str "so."
+      ]
+  , Para
+      [ Str "A"
+      , Space
+      , Str "link"
+      , Space
+      , Str "whose"
+      , Space
+      , Str "text"
+      , Space
+      , Str "spans"
+      , Space
+      , Str "paragraphs:"
+      , Space
+      , Link
+          ( "" , [] , [] )
+          [ Str "first" , Space , Str "part" ]
+          ( "https://example.com/" , "" )
+      ]
+  , Para
+      [ Link
+          ( "" , [] , [] )
+          [ Str "second" , Space , Str "part" ]
+          ( "https://example.com/" , "" )
+      , Space
+      , Str "after"
+      , Space
+      , Str "the"
+      , Space
+      , Str "link."
+      ]
+  , Para [ Str "References" ]
+  , Para
+      [ Str "After"
+      , Space
+      , Str "the"
+      , Space
+      , Str "bibliography."
+      ]
+  ]

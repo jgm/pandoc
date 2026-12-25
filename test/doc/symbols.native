@@ -1,0 +1,60 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "Inserted"
+      , Space
+      , Str "symbols:"
+      , Space
+      , Str "alpha"
+      , Space
+      , Str "\945,"
+      , Space
+      , Str "beta"
+      , Space
+      , Str "\946,"
+      , Space
+      , Str "smiley"
+      , Space
+      , Str "\9786."
+      ]
+  , Para
+      [ Str "Text"
+      , Space
+      , Str "in"
+      , Space
+      , Str "the"
+      , Space
+      , Str "Symbol"
+      , Space
+      , Str "font:"
+      , Space
+      , Str "\945\946\947\948"
+      , Space
+      , Str "(alpha"
+      , Space
+      , Str "beta"
+      , Space
+      , Str "gamma"
+      , Space
+      , Str "delta)."
+      ]
+  , Para
+      [ Str "Text"
+      , Space
+      , Str "in"
+      , Space
+      , Str "Wingdings:"
+      , Space
+      , Str "\9786"
+      , Space
+      , Str "(smiley)"
+      , Space
+      , Str "and"
+      , Space
+      , Str "\9758"
+      , Space
+      , Str "(pointing"
+      , Space
+      , Str "hand)."
+      ]
+  ]
