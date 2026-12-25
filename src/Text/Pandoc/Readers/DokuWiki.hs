@@ -26,6 +26,7 @@ import qualified Data.Text as T
 import qualified Text.Pandoc.Builder as B
 import Text.Pandoc.Class.PandocMonad (PandocMonad (..))
 import Text.Pandoc.Definition
+import Text.Pandoc.Emoji (emojiToInline)
 import Text.Pandoc.Options
 import Text.Pandoc.Parsing hiding (enclosed)
 import Text.Pandoc.Shared (trim, stringifyInlines, tshow, compactifyTable)
@@ -111,6 +112,8 @@ inline'' = br
       <|> autoEmail
       <|> notoc
       <|> nocache
+      <|> smiley
+      <|> typography
       <|> smartPunctuation inline
       <|> str
       <|> symbol
@@ -238,8 +241,46 @@ notoc = try $ mempty <$ string "~~NOTOC~~"
 nocache :: PandocMonad m => DWParser m B.Inlines
 nocache = try $ mempty <$ string "~~NOCACHE~~"
 
+-- Use the default DokuWiki smileys (conf/smileys.conf). Like DokuWiki,
+-- require a word boundary on either side of a smiley.
+smiley :: PandocMonad m => DWParser m B.Inlines
+smiley = try $ do
+  guardEnabled Ext_emoji
+  guard =<< notAfterString
+  key <- oneOfStrings (map fst smileys)
+  notFollowedBy (alphaNum <|> char '_')
+  when (maybe False (isAlphaNum . snd) (T.unsnoc key)) updateLastStrPos
+  maybe mzero (return . B.singleton) $ lookup key smileys >>= emojiToInline
+ where
+  smileys =
+    [ ("8-)", "sunglasses"), ("8-O", "scream"), ("8-o", "scream")
+    , (":-(", "frowning_face"), (":-)", "slightly_smiling_face")
+    , ("=)", "smile"), (":-/", "confused"), (":-\\", "confused")
+    , (":-?", "thinking"), (":-D", "grinning"), (":-P", "stuck_out_tongue")
+    , (":-o", "open_mouth"), (":-O", "open_mouth")
+    , (":-x", "zipper_mouth_face"), (":-X", "zipper_mouth_face")
+    , (":-|", "neutral_face"), (";-)", "wink"), ("m(", "facepalm")
+    , ("^_^", "blush"), (":?:", "question"), (":!:", "exclamation")
+    , ("LOL", "joy") ]
+
+-- DokuWiki's conf/entities.conf also includes dashes and ellipses,
+-- which are already handled by smartPunctuation.
+typography :: PandocMonad m => DWParser m B.Inlines
+typography = do
+  guardEnabled Ext_smart
+  key <- oneOfStrings (map fst entities)
+  return $ B.str $ fromMaybe key $ lookup key entities
+ where
+  entities =
+    [ ("<->", "↔"), ("->", "→"), ("<-", "←")
+    , ("<=>", "⇔"), ("=>", "⇒"), ("<=", "⇐")
+    , (">>", "»"), ("<<", "«"), ("(c)", "©"), ("(tm)", "™"), ("(r)", "®") ]
+
 str :: PandocMonad m => DWParser m B.Inlines
-str = B.str <$> (takeWhile1P isAlphaNum <|> characterReference)
+str = B.str <$> (word <|> characterReference)
+ where
+  word = (takeWhile1P isAlphaNum <|> textStr "_")
+         <* optional (guardEnabled Ext_emoji >> updateLastStrPos)
 
 symbol :: PandocMonad m => DWParser m B.Inlines
 symbol = B.str <$> (notFollowedBy' blockCode *> countChar 1 nonspaceChar)
