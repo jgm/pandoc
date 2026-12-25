@@ -530,13 +530,14 @@ elemToBody ns element
   | isElem ns "w" "body" element =
       Body . addCaptioned <$> concatMapM (elemToBodyParts ns) (elChildren element)
   | otherwise = throwError WrongElem
-  where
-    elemToBodyParts ns' el
-      | qName (elName el) == "textbox-image"
-      = addSplitGroupCaptioned . splitMixedParagraphs
-          <$> mapElemsD ns' (elemToBodyPart ns') (elChildren el)
-      | otherwise
-      = ((:[]) <$> elemToBodyPart ns' el) `catchError` (\_ -> return [])
+
+elemToBodyParts :: NameSpaces -> Element -> D [BodyPart]
+elemToBodyParts ns element'
+  | qName (elName element') == "textbox-image"
+  = addSplitGroupCaptioned . splitMixedParagraphs
+      <$> mapElemsD ns (elemToBodyPart ns) (elChildren element')
+  | otherwise
+  = mapElemsD ns (elemToBodyPart ns) [element']
 
 archiveToStyles :: Archive -> (CharStyleMap, ParStyleMap, TableStyleMap)
 archiveToStyles = archiveToStyles' getStyleId getStyleId getStyleId
@@ -861,7 +862,7 @@ elemToCell ns element | isElem ns "w" "tc" element =
                          "continue" -> Just Continue
                          "restart" -> Just Restart
                          _ -> Nothing
-    cellContents <- mapElemsD ns (elemToBodyPart ns) (elChildren element)
+    cellContents <- concatMapM (elemToBodyParts ns) (elChildren element)
     let align = case cellContents of -- take alignment from first paragraph
                   Paragraph pstyle _ : _ ->
                     case justification pstyle of
@@ -1324,7 +1325,7 @@ elemToCommentStart ns element
   , Just cmtId <- findAttrByName ns "w" "id" element
   , Just cmtAuthor <- findAttrByName ns "w" "author" element
   , cmtDate <- findAttrByName ns "w" "date" element = do
-      bps <- mapElemsD ns (elemToBodyPart ns) (elChildren element)
+      bps <- concatMapM (elemToBodyParts ns) (elChildren element)
       return [CommentStart cmtId cmtAuthor cmtDate bps]
 elemToCommentStart _ _ = throwError WrongElem
 
@@ -1375,7 +1376,7 @@ childElemToRun ns element
   , Just fnId <- findAttrByName ns "w" "id" element = do
     notes@(Notes notesNs _ _) <- asks envNotes
     case lookupFootnote fnId notes of
-      Just e -> do bps <- local (\r -> r {envLocation=InFootnote}) $ mapElemsD notesNs (elemToBodyPart notesNs) (elChildren e)
+      Just e -> do bps <- local (\r -> r {envLocation=InFootnote}) $ concatMapM (elemToBodyParts notesNs) (elChildren e)
                    return [Footnote bps]
       Nothing  -> return [Footnote []]
 childElemToRun ns element
@@ -1383,7 +1384,7 @@ childElemToRun ns element
   , Just enId <- findAttrByName ns "w" "id" element = do
     notes@(Notes notesNs _ _) <- asks envNotes
     case lookupEndnote enId notes of
-      Just e -> do bps <- local (\r -> r {envLocation=InEndnote}) $ mapElemsD notesNs (elemToBodyPart notesNs) (elChildren e)
+      Just e -> do bps <- local (\r -> r {envLocation=InEndnote}) $ concatMapM (elemToBodyParts notesNs) (elChildren e)
                    return [Endnote bps]
       Nothing  -> return [Endnote []]
 childElemToRun _ _ = throwError WrongElem
