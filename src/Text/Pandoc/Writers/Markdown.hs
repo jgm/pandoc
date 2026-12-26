@@ -51,7 +51,8 @@ import Text.Pandoc.Writers.Markdown.Inline (inlineListToMarkdown,
                                             linkAttributes,
                                             attrsToMarkdown,
                                             attrsToMarkua,
-                                            linkDestination)
+                                            linkDestination,
+                                            linkTitle)
 import Text.Pandoc.Writers.Markdown.Table (pipeTable, pandocTable)
 import Text.Pandoc.Writers.Markdown.Types (MarkdownVariant(..),
                                            WriterState(..),
@@ -285,12 +286,9 @@ keyToMarkdown :: PandocMonad m
               -> Ref
               -> MD m (Doc Text)
 keyToMarkdown opts (label', (src, tit), attr) = do
-  let tit' = if T.null tit
-                then empty
-                else space <> "\"" <> literal tit <> "\""
   return $ nest 2 $ hang 2
             ("[" <> literal label' <> "]:" <> space)
-            (literal (linkDestination src) <> tit')
+            (literal (linkDestination src) <> linkTitle tit)
             <+> linkAttributes opts attr
 
 -- | Return markdown representation of the collected notes, clearing
