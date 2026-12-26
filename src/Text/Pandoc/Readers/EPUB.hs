@@ -18,7 +18,7 @@ module Text.Pandoc.Readers.EPUB
   where
 
 import Codec.Archive.Zip (Archive (..), Entry(..), findEntryByPath, fromEntry,
-                          toArchiveOrFail)
+                          isEncryptedEntry, toArchiveOrFail)
 import Control.DeepSeq (NFData, deepseq)
 import Control.Monad (guard, liftM, liftM2, mplus)
 import Control.Monad.Except (throwError)
@@ -36,10 +36,11 @@ import Network.URI (unEscapeString, parseRelativeReference, URI(..))
 import System.FilePath (dropFileName, dropFileName, normalise, splitFileName,
                         takeFileName, (</>))
 import qualified Text.Pandoc.Builder as B
-import Text.Pandoc.Class.PandocMonad (PandocMonad, insertMedia)
+import Text.Pandoc.Class.PandocMonad (PandocMonad, insertMedia, report)
 import Text.Pandoc.Definition hiding (Attr)
 import Text.Pandoc.Error
 import Text.Pandoc.Extensions (Extension (Ext_raw_html), enableExtension)
+import Text.Pandoc.Logging (LogMessage (CouldNotFetchResource))
 import Text.Pandoc.MIME (MimeType)
 import Text.Pandoc.Options (ReaderOptions (..))
 import Text.Pandoc.Readers.HTML (readHtml)
@@ -55,6 +56,15 @@ readEPUB opts bytes = case toArchiveOrFail bytes of
   Right archive -> archiveToEPUB opts archive
   Left  e       -> throwError $ PandocParseError $
                      "Couldn't extract ePub file: " <> T.pack e
+
+-- | Return the uncompressed contents of an entry, rejecting ZIP encryption,
+-- which is not supported by the EPUB reader.
+entryContents :: PandocMonad m => Entry -> m BL.ByteString
+entryContents entry
+  | isEncryptedEntry entry =
+      throwError . PandocParseError $
+        "Unsupported encrypted ZIP entry: " <> T.pack (eRelativePath entry)
+  | otherwise = return $ fromEntry' entry
 
 -- runEPUB :: Except PandocError a -> Either PandocError a
 -- runEPUB = runExcept
@@ -89,7 +99,8 @@ archiveToEPUB os archive = do
     mimeToReader "application/xhtml+xml" (unEscapeString -> root)
                                          (unEscapeString -> path) = do
       fname <- findEntryByPathE (root </> path) archive
-      html <- readHtml os' . TL.toStrict . TL.decodeUtf8 $ fromEntry' fname
+      chapter <- entryContents fname
+      html <- readHtml os' . TL.toStrict . TL.decodeUtf8 $ chapter
       return $ fixInternalReferences path html
     mimeToReader s _ (unEscapeString -> path)
       | s `elem` imageMimes = return $ imageToPandoc path
@@ -104,12 +115,17 @@ fetchImages :: PandocMonad m
             -> Pandoc
             -> m ()
 fetchImages mimes root arc (query iq -> links) =
-    mapM_ (uncurry3 insertMedia) (mapMaybe getEntry links)
+    mapM_ insertEntry links
   where
-    getEntry link =
-        let abslink = normalise (unEscapeString (root </> link)) in
-        (link , lookup link mimes, ) . fromEntry'
-          <$> findEntryByPath abslink arc
+    insertEntry link = do
+        let abslink = normalise (unEscapeString (root </> link))
+        case findEntryByPath abslink arc of
+          Just entry | isEncryptedEntry entry ->
+              report $ CouldNotFetchResource (T.pack abslink)
+                "encrypted ZIP entry is not supported"
+          Just entry ->
+              insertMedia link (lookup link mimes) (fromEntry' entry)
+          Nothing -> return ()
 
 iq :: Inline -> [FilePath]
 iq (Image _ _ (url, _)) = [T.unpack url]
@@ -271,9 +287,6 @@ foldM' f z (x:xs) = do
   z' <- f z x
   z' `deepseq` foldM' f z' xs
 
-uncurry3 :: (a -> b -> c -> d) -> (a, b, c) -> d
-uncurry3 f (a, b, c) = f a b c
-
 -- Utility
 
 stripNamespace :: QName -> Text
@@ -305,9 +318,10 @@ findEntryByPathE (normalise . unEscapeString -> path) a =
   mkE ("No entry on path: " <> T.pack path) $ findEntryByPath path a
 
 parseXMLDocE :: PandocMonad m => Entry -> m Element
-parseXMLDocE entry =
+parseXMLDocE entry = do
+  contents <- entryContents entry
   either (throwError . PandocXMLError fp) return $
-    parseXMLElementFromBytes (fromEntry' entry)
+    parseXMLElementFromBytes contents
  where
   fp  = T.pack $ eRelativePath entry
 
