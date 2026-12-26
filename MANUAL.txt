@@ -3681,6 +3681,10 @@ on the output format, and include the following:
 :   contents specified by `-H/--include-in-header` (may have multiple
     values)
 
+`highlighting-css`
+:   CSS generated when pandoc applies its built-in [syntax highlighting]
+    to code in HTML output. The default `styles.html` partial includes it.
+
 `include-before`
 :   contents specified by `-B/--include-before-body` (may have
     multiple values)
