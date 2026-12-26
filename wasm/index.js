@@ -205,6 +205,7 @@ window.pandocApp = function() {
       csljson: 'CSL JSON bibliography',
       csv: 'CSV table',
       djot: 'Djot markup',
+      doc: 'Word (legacy binary format)',
       docbook: 'DocBook v4',
       docbook5: 'DocBook v5',
       docx: 'Word',
@@ -278,11 +279,11 @@ window.pandocApp = function() {
       'md': 'markdown', 'markdown': 'markdown', 'mkd': 'markdown',
       'html': 'html', 'htm': 'html',
       'tex': 'latex', 'latex': 'latex',
-      'rst': 'rst', 'org': 'org', 'docx': 'docx', 'odt': 'odt',
+      'rst': 'rst', 'org': 'org', 'doc': 'doc', 'docx': 'docx', 'odt': 'odt',
       'epub': 'epub', 'txt': 'markdown', 'json': 'json', 'ipynb': 'ipynb',
       'xml': 'docbook', 'wiki': 'mediawiki', 'textile': 'textile',
       'rtf': 'rtf', 'bib': 'bibtex', 'csv': 'csv', 'tsv': 'tsv',
-      'typ': 'typst', 'typst': 'typst', 'pptx': 'pptx'
+      'typ': 'typst', 'typst': 'typst', 'pptx': 'pptx', 'xlsx': 'xlsx'
     },
 
     extensionByFormat: {
@@ -290,7 +291,7 @@ window.pandocApp = function() {
       'markdown': 'md', 'markdown_strict': 'md', 'markdown_mmd': 'md', 'markdown_phpextra': 'md',
       'gfm': 'md', 'commonmark': 'md', 'commonmark_x': 'md',
       'latex': 'tex', 'beamer': 'tex', 'context': 'tex',
-      'pdf': 'pdf', 'docx': 'docx', 'odt': 'odt',
+      'pdf': 'pdf', 'doc': 'doc', 'docx': 'docx', 'odt': 'odt',
       'epub': 'epub', 'epub2': 'epub', 'epub3': 'epub',
       'rst': 'rst', 'org': 'org', 'plain': 'txt',
       'json': 'json', 'native': 'native',
@@ -301,13 +302,14 @@ window.pandocApp = function() {
       'revealjs': 'html', 'slidy': 'html', 'slideous': 'html', 'dzslides': 'html', 's5': 'html',
       'ipynb': 'ipynb', 'typst': 'typ', 'texinfo': 'texi', 'ms': 'ms', 'icml': 'icml',
       'opml': 'opml', 'bibtex': 'bib', 'biblatex': 'bib', 'csljson': 'json',
-      'pptx': 'pptx', 'djot': 'dj', 'fb2': 'fb2', 'opendocument': 'xml', 'vimdoc': 'txt'
+      'pptx': 'pptx', 'djot': 'dj', 'fb2': 'fb2', 'opendocument': 'xml', 'vimdoc': 'txt',
+      'xlsx': 'xlsx'
     },
 
     slideFormats: ['revealjs', 'slidy', 'slideous', 'dzslides', 's5', 'beamer', 'pptx'],
     htmlFormats: ['html', 'html4', 'html5', 'revealjs', 'slidy', 'slideous', 'dzslides', 's5', 'epub', 'epub2', 'epub3', 'chunkedhtml'],
-    docFormats: ['docx', 'odt', 'pptx'],
-    binaryFormats: ['docx', 'odt', 'pptx', 'epub', 'epub2', 'epub3', 'pdf', 'chunkedhtml'],
+    docFormats: ['doc', 'docx', 'odt', 'pptx'],
+    binaryFormats: ['doc', 'docx', 'odt', 'pptx', 'xlsx', 'epub', 'epub2', 'epub3', 'pdf', 'chunkedhtml'],
     markdownFormats: ['markdown', 'markdown_strict', 'markdown_mmd', 'markdown_phpextra', 'gfm', 'commonmark', 'commonmark_x'],
     captionPositionFormats: ['html', 'html4', 'html5', 'latex', 'beamer', 'docx', 'odt', 'typst', 'pdf'],
     asciiFormats: ['html', 'html4', 'html5', 'markdown', 'markdown_strict', 'markdown_mmd', 'markdown_phpextra', 'gfm', 'commonmark', 'commonmark_x', 'docbook', 'docbook4', 'docbook5', 'jats', 'man', 'ms', 'latex', 'beamer'],
@@ -434,7 +436,7 @@ window.pandocApp = function() {
     },
 
     get showTrackChangesTab() {
-      return this.effectiveInputFormat === 'docx';
+      return this.effectiveInputFormat === 'docx' || this.effectiveInputFormat === 'doc';
     },
 
     get showStripComments() {
