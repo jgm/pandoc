@@ -245,7 +245,9 @@ header when requesting a document from a URL:
     - `csv` ([CSV] table)
     - `tsv` ([TSV] table)
     - `djot` ([Djot markup])
-    - `doc` ([Word doc], the binary format of Word 97–2003)
+    - `doc` ([Word doc], the binary format of Word 97–2003;
+      also Word 6.0/95 and, with less formatting, Word for
+      Windows 1.x/2.0)
     - `docbook` ([DocBook])
     - `docx` ([Word docx])
     - `dokuwiki` ([DokuWiki markup])

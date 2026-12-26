@@ -1,0 +1,184 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "Lorem"
+      , Space
+      , Str "Ipsumdol"
+      , Space
+      , Str "or"
+      , Space
+      , Str "Sitametconsec"
+      ]
+  , BlockQuote
+      [ Para
+          [ Str "7."
+          , Space
+          , Str "iscinge-litseddoeiu:"
+          , Space
+          , Str "smodtempori"
+          , Space
+          , Str "nc"
+          , Space
+          , Str "ididuntutl"
+          , Space
+          , Str "aboreet"
+          , Space
+          , Str "do"
+          , Space
+          , Str "lorem"
+          , Space
+          , Str "ag"
+          , Space
+          , Emph [ Str "naa" ]
+          , Space
+          , Str "(liquautenim"
+          , Space
+          , Str "ad"
+          , Space
+          , Str "minimveniam"
+          , Space
+          , Str "quisnostru"
+          , Space
+          , Str "dexercita"
+          , Space
+          , Str "tionu"
+          , Space
+          , Str "llamcolabo)"
+          ]
+      , Para
+          [ Str "T."
+          , Space
+          , Str "Seddoeiusmodt"
+          , Space
+          , Str "empor"
+          , Space
+          , Str "incididuntut"
+          , Space
+          , Str "\923"
+          , Space
+          , Str "(\913?)"
+          ]
+      , Para
+          [ Str "0."
+          , Space
+          , Str "Cit"
+          , Space
+          , Str "ationul"
+          , Space
+          , Str "lamc"
+          , Space
+          , Str "\927:"
+          , Space
+          , Str "la."
+          , Space
+          , Str "Boris\8217n"
+          , Space
+          , Str "isiutali"
+          , Space
+          , Str "q/"
+          , Space
+          , Str "uipexeacom"
+          , Space
+          , Str "modo."
+          , Space
+          , Str "(onse"
+          , Space
+          , Str "quatl"
+          , Space
+          , Str "\927?)"
+          ]
+      , Para
+          [ Str "Re"
+          , Space
+          , Str "mi"
+          , Space
+          , Str "psum"
+          , Space
+          , Str "dolo"
+          , Space
+          , Str "rs"
+          , Space
+          , Str "ITAM"
+          , Space
+          , Str "etcon"
+          , Space
+          , Str "(secte"
+          , Space
+          , Str "turadip"
+          , Space
+          , Str "is"
+          , Space
+          , Str "*CiN)"
+          , Space
+          , Str "gel"
+          , Space
+          , Str "itse"
+          , Space
+          , Str "dd"
+          , Space
+          , Str "oeiu"
+          , Space
+          , Str "sm"
+          , Space
+          , Str "odt"
+          , Space
+          , Str "e"
+          , Space
+          , Str "mpor"
+          , Space
+          , Str "I"
+          , Space
+          , Str "ncid."
+          , Space
+          , Str "idu"
+          , Space
+          , Str "\925?"
+          ]
+      , Para
+          [ Str "9."
+          , Space
+          , Str "Labo"
+          , Space
+          , Str "risni"
+          , Space
+          , Str "siu"
+          , Space
+          , Str "\932"
+          , Space
+          , Str "al"
+          , Space
+          , Str "iqui"
+          , Space
+          , Str "p"
+          , Space
+          , Emph [ Str "exeacomm" ]
+          , Space
+          , Str "odoconsequ"
+          , Space
+          , Str "atlore"
+          , Space
+          , Str "(mi"
+          , Space
+          , Str "ps"
+          , Space
+          , Str "umd"
+          , Space
+          , Str "ol"
+          , Space
+          , Str "orsita"
+          , Space
+          , Str "me"
+          , Space
+          , Str "tco)."
+          ]
+      ]
+  , Para
+      [ Str ">>"
+      , Space
+      , Str "xerc"
+      , Space
+      , Str "it"
+      , Space
+      , Str "ATI.O."
+      ]
+  ]

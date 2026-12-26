@@ -11,6 +11,14 @@
 Conversion of legacy Word 97–2003 binary (@.doc@) files to 'Pandoc'
 document.  See [MS-DOC] for the file format.
 
+Older formats are also read: Word 6.0 and Word 95, which differ mainly in
+the layout of the FIB, 8-bit text, 1-byte sprms, and autonumbering (ANLD)
+instead of list tables; and, with less formatting, Word for Windows 1.x
+and 2.0, which are not compound files and whose stylesheets (including
+character formatting from styles) are not read.  Their structures are
+normalized to the Word 97 ones as they are read ("Text.Pandoc.Readers.Doc.Fib",
+"Text.Pandoc.Readers.Doc.Sprm").
+
 The file is converted to the intermediate representation used by the
 docx reader ("Text.Pandoc.Readers.Docx.Parse"), which is then converted
 to Pandoc by 'docxToOutput', so that @.doc@ and @.docx@ files are
@@ -19,7 +27,7 @@ handled the same way.
 module Text.Pandoc.Readers.Doc ( readDoc ) where
 
 import Control.Applicative ((<|>))
-import Control.Monad (replicateM, when)
+import Control.Monad (guard, replicateM, when)
 import Control.Monad.Except (throwError)
 import Crypto.Hash (SHA1 (..), hashWith)
 import Data.Binary.Get
@@ -36,7 +44,7 @@ import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import Data.String (fromString)
 import Data.Text (Text)
 import qualified Data.Text as T
-import Data.Text.Encoding (decodeUtf16LEWith)
+import Data.Text.Encoding (decodeLatin1, decodeUtf16LEWith)
 import Data.Text.Encoding.Error (lenientDecode)
 import Text.Pandoc.Class.PandocMonad (PandocMonad)
 import Text.Pandoc.Definition (Pandoc (..))
@@ -69,6 +77,7 @@ readDoc opts bs =
 -- | Everything needed to interpret the main document text.
 data DocEnv = DocEnv
   { envWordDoc :: B.ByteString
+  , envVersion :: WordVersion
   , envData    :: B.ByteString  -- ^ the Data stream (pictures), if any
   , envDrawings :: Drawings     -- ^ pictures for floating shapes
   , envShapes  :: IM.IntMap (Int, Int, Int)
@@ -102,15 +111,31 @@ data NoteKind = FootnoteKind | EndnoteKind
 
 parseDoc :: B.ByteString -> Either Text [BodyPart]
 parseDoc strict = do
-  cfb <- readCFB strict
-  wordDoc <- getStream cfb "WordDocument"
-  fib <- readFib wordDoc
+  checkOldFormats strict
+  -- Word for Windows 1.x and 2.0 files are not compound files; Word 6
+  -- and 95 files have everything in the WordDocument stream; Word 97
+  -- files have separate table and data streams.
+  (wordDoc, table, dataStream, fib) <-
+    if isWord2 strict
+       then do fib <- readOldFib strict
+               return (strict, strict, strict, fib)
+       else do
+         cfb <- readCFB strict
+         wordDoc <- getStream cfb "WordDocument"
+         fib <- readFib wordDoc
+         if fibVersion fib == Word8
+            then do
+              table <- getStream cfb (if fibTable1 fib then "1Table" else "0Table")
+              let dataStream = either (const B.empty) id (getStream cfb "Data")
+              return (wordDoc, table, dataStream, fib)
+            else return (wordDoc, wordDoc, wordDoc, fib)
   when (fibEncrypted fib) $ Left "encrypted documents are not supported"
-  table <- getStream cfb (if fibTable1 fib then "1Table" else "0Table")
-  clx <- readClx table (fcLcb fib FcClx)
-  styles <- readStylesheet table (fcLcb fib FcStshf)
+  let version = fibVersion fib
+  clx <- readPieces fib table
+  styles <- readStylesheet version table (fcLcb fib FcStshf)
   let env = DocEnv { envWordDoc = wordDoc
-                   , envData = either (const B.empty) id (getStream cfb "Data")
+                   , envVersion = version
+                   , envData = dataStream
                    , envDrawings = readDrawings table wordDoc
                                      (fcLcb fib FcDggInfo)
                    , envShapes = readShapeAnchors table
@@ -119,16 +144,14 @@ parseDoc strict = do
                        (fibCcpText fib + fibCcpFtn fib + fibCcpHdd fib +
                         fibCcpMcr fib + fibCcpAtn fib + fibCcpEdn fib)
                        (fcLcb fib FcPlcftxbxTxt)
-                   , envFonts = readFonts table (fcLcb fib FcSttbfFfn)
-                   , envTextWidth = readTextWidth wordDoc table
+                   , envFonts = readFonts version table (fcLcb fib FcSttbfFfn)
+                   , envTextWidth = readTextWidth version wordDoc table
                                       (fcLcb fib FcPlcfSed)
                    , envNested = False
                    , envClx = clx
                    , envStyles = styles
-                   , envChpx = readChpxRuns wordDoc table
-                                 (fcLcb fib FcPlcfBteChpx)
-                   , envPapx = readPapxRuns wordDoc table
-                                 (fcLcb fib FcPlcfBtePapx)
+                   , envChpx = readChpxRuns fib wordDoc table
+                   , envPapx = readPapxRuns fib wordDoc table
                    , envLists = readLists table (fcLcb fib FcPlfLst)
                                   (fcLcb fib FcPlfLfo)
                    , envNotes = IM.union
@@ -186,10 +209,14 @@ readComments table fib =
       | 18 * (i + 1) <= lcbExtra
       , Right dttm <- u32 table (fcExtra + 18 * i) = dttmToText (fromIntegral dttm)
       | otherwise = Nothing
-    (refCps, atrds) = readPlc table (fcLcb fib FcPlcfandRef) 30
+    -- ATRDs are 30 bytes, or 20 before Word 97 (with 10-byte initials)
+    old = fibVersion fib < Word8
+    (refCps, atrds) = readPlc table (fcLcb fib FcPlcfandRef) (if old then 20 else 30)
     (txtCps, _) = readPlc table (fcLcb fib FcPlcfandTxt) 0
     base = fibCcpText fib + fibCcpFtn fib + fibCcpHdd fib + fibCcpMcr fib
-    owners = readXsts table (fcLcb fib FcGrpXstAtnOwners)
+    owners = if old
+                then readPascalStrings table (fcLcb fib FcGrpXstAtnOwners)
+                else readXsts table (fcLcb fib FcGrpXstAtnOwners)
     tags = [ fromIntegral t | (_, extra) <- readSttb table (fcLcb fib FcSttbfAtnBkmk)
                             , Right t <- [i32 extra 2] ] :: [Int]
     (bkfCps, fbkfs) = readPlc table (fcLcb fib FcPlcfAtnBkf) 4
@@ -203,11 +230,11 @@ readComments table fib =
       [ (i, author, dateFor i, (base + s, base + e), commented)
       | (i, ref, atrd, (s, e)) <- zip4 [0 ..] refCps atrds
                                         (zip txtCps (drop 1 txtCps))
-      , let author = case u16 atrd 20 of
+      , let author = case u16 atrd (if old then 10 else 20) of
                        Right ibst -> fromMaybe "" (listToMaybe
                                        (drop (fromIntegral ibst) owners))
                        Left _ -> ""
-            commented = case i32 atrd 26 of
+            commented = case i32 atrd (if old then 16 else 26) of
                           Right tag | Just r <- IM.lookup (fromIntegral tag) ranges
                                     -> r
                           _ -> (ref, ref) ]
@@ -227,25 +254,50 @@ readShapeAnchors table plc =
 
 -- | Font names from the SttbfFfn, whose entries are FFN records with the
 -- name as a null-terminated UTF-16 string at offset 39.
-readFonts :: B.ByteString -> (Int, Int) -> IM.IntMap Text
-readFonts table plc =
+readFonts :: WordVersion -> B.ByteString -> (Int, Int) -> IM.IntMap Text
+readFonts Word8 table plc =
   IM.fromList [ (i, T.takeWhile (/= '\0')
                       (decodeUtf16LEWith lenientDecode (B.drop 39 ffn)))
               | (i, (_, ffn, _)) <- zip [0 ..] (readSttbRaw table plc) ]
+-- Before Word 97, the font table is a 2-byte total size, then FFNs, each
+-- starting with its size minus one and with an 8-bit null-terminated name
+-- at offset 6 (Word 6), 3 (Word 2), or 2 (Word 1).  Word 1 also has three
+-- implicit fonts, numbered 0-2, before those in the table.
+readFonts version table (fc, lcb) =
+  IM.fromList $ zip [0 ..] $ implicit ++
+    case slice fc lcb table of
+      Left _ -> []
+      Right bs -> go (B.drop 2 bs)
+  where
+    implicit = if version == Word1 then ["Tms Rmn", "Symbol", "Helv"] else []
+    nameOffset = case version of
+                   Word6 -> 6
+                   Word2 -> 3
+                   _ -> 2
+    go bs = case B.uncons bs of
+      Just (cbFfnM1, _) ->
+        let (ffn, rest) = B.splitAt (fromIntegral cbFfnM1 + 1) bs
+        in decodeLatin1 (B.takeWhile (/= 0) (B.drop nameOffset ffn)) : go rest
+      Nothing -> []
 
 -- | The width of the text area (page width minus margins) of the last
 -- section, as docx uses the final section properties.  Each Sed in the
 -- PlcfSed points to a Sepx (a 2-byte size and section sprms) in the
 -- WordDocument stream.  Defaults are Word's: 8.5in pages with 1.25in
 -- margins; without section properties, docx's default (6.5in).
-readTextWidth :: B.ByteString -> B.ByteString -> (Int, Int) -> Int
-readTextWidth wordDoc table plc =
-  case reverse (snd (readPlc table plc 12)) of
+readTextWidth :: WordVersion -> B.ByteString -> B.ByteString -> (Int, Int)
+              -> Int
+readTextWidth version wordDoc table plc =
+  -- in Word 1 and 2, Seds are 6 bytes and the Sepx size is one byte
+  case reverse (snd (readPlc table plc (if version <= Word2 then 6 else 12))) of
     sed : _ | Right fcSepx <- i32 sed 2, fcSepx >= 0
-            , Right cb <- i16 wordDoc (fromIntegral fcSepx)
-            , Right grpprl <- slice (fromIntegral fcSepx + 2) (fromIntegral cb)
-                                wordDoc ->
-      let sprms = parseGrpprl grpprl
+            , Right cb <- if version <= Word2
+                             then fromIntegral <$> u8 wordDoc (fromIntegral fcSepx)
+                             else fromIntegral <$> i16 wordDoc (fromIntegral fcSepx)
+            , Right grpprl <- slice (fromIntegral fcSepx +
+                                       (if version <= Word2 then 1 else 2))
+                                (cb :: Int) wordDoc ->
+      let sprms = parseGrpprlFor version grpprl
           get op def = fromMaybe def $ listToMaybe $ reverse
                          [ sprmOperandInt sp `mod` 0x10000
                          | sp <- sprms, sprmOp sp == op ]
@@ -266,6 +318,20 @@ readTextboxes table base plc =
        | (s, e, ftxbxs) <- take (length entries - 1) entries
        , Right reusable <- [u16 ftxbxs 8], reusable == 0
        , Right lid <- [i32 ftxbxs 14] ]
+
+-- | An array of 8-bit strings, each with a one-byte count, filling the
+-- given range (the comment authors before Word 97).
+readPascalStrings :: B.ByteString -> (Int, Int) -> [Text]
+readPascalStrings table (fc, lcb) =
+  case slice fc lcb table of
+    Left _ -> []
+    Right bs -> go bs
+  where
+    go bs = case B.uncons bs of
+      Just (cch, rest) ->
+        let (str, rest') = B.splitAt (fromIntegral cch) rest
+        in decodeLatin1 str : go rest'
+      Nothing -> []
 
 -- | Convert a nested range (a note, comment, or text box) to body parts.
 subdocumentToBodyParts :: DocEnv -> (Int, Int) -> [BodyPart]
@@ -290,10 +356,27 @@ rangeToBodyParts :: DocEnv -> (Int, Int) -> [BodyPart]
 rangeToBodyParts env range =
   addCaptioned $ buildBlocks env 0
          $ limitDepths
-         $ snd $ mapAccumL (paragraphToItem env) IS.empty
+         $ snd $ mapAccumL (paragraphToItem env) (ListState IS.empty 0 False)
          $ splitParagraphs
          $ parseFields
          $ tokenize env range
+
+-- | Give a helpful error for files in unsupported older formats: Word for
+-- DOS and Word for the Macintosh.
+checkOldFormats :: B.ByteString -> Either Text ()
+checkOldFormats bs =
+  case B.unpack (B.take 2 bs) of
+    [0x31, 0xBE] -> unsupported "Word for DOS"
+    [0xFE, 0x37] -> unsupported "Word for Macintosh"
+    _ -> Right ()
+  where
+    unsupported fmt = Left $ fmt <> " documents are not supported; " <>
+      "open the file in Word and save it as .docx"
+
+-- | Is this a Word for Windows 1.x or 2.0 file?  (These are not compound
+-- files: the FIB is at the start of the file.)
+isWord2 :: B.ByteString -> Bool
+isWord2 bs = B.unpack (B.take 2 bs) `elem` [[0x9B, 0xA5], [0x9C, 0xA5], [0xDB, 0xA5]]
 
 -- * Tokens
 
@@ -368,7 +451,7 @@ pieceSprms env p
   | testBit (pcPrm p) 0 =
       case drop (fromIntegral (pcPrm p `shiftR` 1))
                 (clxGrpprls (envClx env)) of
-        (g:_) -> parseGrpprl g
+        (g:_) -> parseGrpprlFor (envVersion env) g
         []    -> []
   | otherwise = []
 
@@ -476,11 +559,21 @@ data Item = Item
 
 data ItemKind = PlainItem | CellEnd | RowEnd RowDef
 
--- | Convert a paragraph.  The state records the lists (iLfo values) seen
--- so far, so that a start-at override restarts only the first item.
-paragraphToItem :: DocEnv -> IS.IntSet -> Para -> (IS.IntSet, Item)
-paragraphToItem env seenLfos (Para nodes mbmark) =
-  (seenLfos', Item { itemDepth = depth, itemKind = kind, itemBody = body })
+-- | What we need to remember about lists from paragraph to paragraph.
+data ListState = ListState
+  { lsSeenLfos :: IS.IntSet
+    -- ^ the lists (iLfo values) seen so far, so that a start-at override
+    -- restarts only the first item
+  , lsAnldRun  :: !Int
+    -- ^ the number of the current run of Word 6 autonumbered paragraphs
+  , lsInAnld   :: !Bool
+    -- ^ whether the previous paragraph was autonumbered
+  }
+
+-- | Convert a paragraph.
+paragraphToItem :: DocEnv -> ListState -> Para -> (ListState, Item)
+paragraphToItem env lstate (Para nodes mbmark) =
+  (lstate', Item { itemDepth = depth, itemKind = kind, itemBody = body })
   where
     depth | ppItap pp > 0 = ppItap pp
           | ppInTable pp = 1
@@ -530,16 +623,30 @@ paragraphToItem env seenLfos (Para nodes mbmark) =
     pp = case mbListLevel of
            Just (_, lv, _) -> applyPapx (applyPapx styleProps (lvPapx lv)) direct
            Nothing -> pp0
-    seenLfos' = if isJust mbListLevel then IS.insert ilfo seenLfos else seenLfos
-    listInfo = fmap (\(_, lv, restart) ->
-                       ( restart && not (IS.member ilfo seenLfos)
-                       , Level lvl (nfcToFormat (lvNfc lv)) (lvText lv)
-                           (Just (fromIntegral (lvStartAt lv)))
-                           (fromIntegral <$> ppDxaLeft
-                              (applyPapx defaultParaProps (lvPapx lv))) ))
-                    mbListLevel
-    numId = maybe "" (\(lsid, _, _) -> T.pack (show lsid)) mbListLevel
-    lvl = T.pack (show ilvl)
+    seenLfos = lsSeenLfos lstate
+    -- Word 6 autonumbering: each unbroken run of autonumbered paragraphs
+    -- is treated as one list
+    mbAnld = anldLevel env pp0
+    anldRun = if lsInAnld lstate then lsAnldRun lstate else lsAnldRun lstate + 1
+    lstate' = ListState
+      { lsSeenLfos = if isJust mbListLevel then IS.insert ilfo seenLfos
+                                           else seenLfos
+      , lsAnldRun = if isJust mbAnld then anldRun else lsAnldRun lstate
+      , lsInAnld = isJust mbAnld }
+    listInfo = case (mbListLevel, mbAnld) of
+      (Just (_, lv, restart), _) ->
+        Just ( restart && not (IS.member ilfo seenLfos)
+             , Level lvl (nfcToFormat (lvNfc lv)) (lvText lv)
+                 (Just (fromIntegral (lvStartAt lv)))
+                 (fromIntegral <$> ppDxaLeft
+                    (applyPapx defaultParaProps (lvPapx lv))) )
+      (Nothing, Just (_, level)) -> Just (False, level)
+      (Nothing, Nothing) -> Nothing
+    numId = case (mbListLevel, mbAnld) of
+      (Just (lsid, _, _), _) -> T.pack (show lsid)
+      (Nothing, Just _) -> "anld" <> T.pack (show anldRun)
+      (Nothing, Nothing) -> ""
+    lvl = T.pack (show (maybe ilvl fst mbAnld))
     name = maybe "" stName (lookupStyle ss istd)
     pPr = defaultParagraphStyle
             { pStyle = maybe [] pure (parStyle ss istd)
@@ -589,7 +696,12 @@ rowDef = L.foldl' step (RowDef [] [] False Nothing)
       merges <- upTo n $ do
         grf <- getWord16le
         skip 18 <|> return ()
-        return (fromIntegral (grf .&. 0x3), fromIntegral ((grf `shiftR` 5) .&. 0x3))
+        -- [MS-DOC] says horzMerge 1 marks a cell merged into the previous
+        -- one, and 2 or 3 the first cell of a merged set; but the original
+        -- Word 97 documentation and LibreOffice treat bit 0 as fFirstMerged
+        -- and bit 1 as fMerged, so we follow them
+        return ( if testBit grf 1 then 1 else 0
+               , fromIntegral ((grf `shiftR` 5) .&. 0x3) )
       return (bounds, merges ++ replicate (n - length merges) (0, 0))
 
 -- | Group items into body parts, building tables from items deeper than
@@ -685,6 +797,36 @@ splitAtTextboxes env = go []
       , Just range <- IM.lookup spid (envTextboxes env)
       = Left (reverse acc) : Right range : go [] ns
     go acc (n : ns) = go (n : acc) ns
+
+-- | The list level of a paragraph with Word 6 autonumbering: the level
+-- (sprmPNLvlAnm: 1-9 outline levels, 10 numbered, 11 bulleted) and the
+-- formatting of the number, from the ANLD (sprmPAnld).  An ANLD starts
+-- with an ANLV: the number format (nfc), the lengths of the text before
+-- and after the number, ..., and the start value at offset 10; the text
+-- itself is at offset 20.
+anldLevel :: DocEnv -> ParaProps -> Maybe (Int, Level)
+anldLevel env pp = do
+  guard (envVersion env < Word8)
+  let n = ppNLvlAnm pp
+  guard (n >= 1 && n <= 11)
+  anld <- ppAnld pp
+  nfc <- B.indexMaybe anld 0
+  let before = maybe 0 fromIntegral (B.indexMaybe anld 1)
+      after = maybe 0 fromIntegral (B.indexMaybe anld 2)
+      start = either (const 1) fromIntegral (u16 anld 10)
+      rgch = B.drop 20 anld
+      chars = decodeLatin1 . B.take 32
+      ilvl = if n <= 9 then n - 1 else 0
+      isBullet = nfc == 23 || n == 11
+      number = if isBullet || nfc == 0xFF
+                  then ""
+                  else "%" <> T.pack (show (ilvl + 1))
+      numText = chars (B.take before rgch) <> number <>
+                chars (B.take after (B.drop before rgch))
+  return ( ilvl
+         , Level (T.pack (show ilvl))
+             (if isBullet then "bullet" else nfcToFormat (fromIntegral nfc))
+             numText (Just start) Nothing )
 
 -- | The docx numbering format for an MSONFC value.
 nfcToFormat :: Int -> Text

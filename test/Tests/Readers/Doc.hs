@@ -15,6 +15,8 @@ module Tests.Readers.Doc (tests) where
 import Control.Exception (evaluate)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as B
+import qualified Data.Text as T
+import Data.Word (Word8)
 import Test.Tasty
 import Test.Tasty.Golden.Advanced
 import Test.Tasty.HUnit
@@ -53,6 +55,17 @@ testParseError name getInput = testCase name $ do
     Left e -> assertFailure $ "wrong error: " ++ show e
     Right _ -> assertFailure "expected a parse error"
 
+-- | Old Word formats must produce a parse error naming the format.
+testOldFormat :: String -> T.Text -> IO B.ByteString -> TestTree
+testOldFormat name format getInput = testCase name $ do
+  input <- getInput
+  res <- runIO (readDoc defopts input)
+  case res of
+    Left (PandocParseError msg)
+      | format `T.isInfixOf` msg -> return ()
+    Left e -> assertFailure $ "wrong error: " ++ show e
+    Right _ -> assertFailure "expected a parse error"
+
 tests :: [TestTree]
 tests =
   [ testGroup "documents"
@@ -78,6 +91,10 @@ tests =
     , testCompare "floating pictures" "doc/float.doc" "doc/float.native"
     , testCompare "text boxes" "doc/textbox.doc" "doc/textbox.native"
     , testCompare "symbol fonts" "doc/symbols.doc" "doc/symbols.native"
+    , testCompare "Word for Windows 1.x, fast-saved"
+        "doc/word1.doc" "doc/word1.native"
+    , testCompare "Word 95, autonumbered lists"
+        "doc/word95-lists.doc" "doc/word95-lists.native"
     , testCase "pictures are added to the media bag" $ do
         input <- B.readFile "doc/images.doc"
         jpeg <- BS.readFile "lalune.jpg"
@@ -100,6 +117,12 @@ tests =
     , testParseError "compound file header only"
         (B.take 512 <$> B.readFile "doc/all.doc")
     ]
+  , testGroup "old formats"
+    [ testOldFormat "Word for DOS" "Word for DOS" $
+        return (B.pack [0x31, 0xBE, 0, 0, 0, 0xAB] <> B.replicate 512 0)
+    , testOldFormat "Word for Macintosh" "Word for Macintosh" $
+        return (B.pack [0xFE, 0x37, 0, 0x1C] <> B.replicate 512 0)
+    ]
   , testGroup "robustness"
     [ testCase "truncated files give a document or a parse error" $
         mapM_ (\fp -> do
@@ -107,12 +130,16 @@ tests =
                  mapM_ (checkTotal fp . flip B.take input)
                        [0, 509 .. B.length input])
               testFiles
+    , testCase "Word 97 file labelled as Word 6" $ do
+        -- all.doc with the FIB's wIdent changed to Word 6's 0xA5DC, so
+        -- that Word 97 structures are read as Word 6 ones
+        input <- B.readFile "doc/all.doc"
+        checkTotal "doc/all.doc" (setByte 14336 0xDC input)
     , testCase "corrupt table depth" $ do
         -- one byte changes a paragraph's sprmPItap from 1 to 8585217,
         -- which used to make the reader build millions of nested tables
         input <- B.readFile "doc/all.doc"
-        let (before, after) = B.splitAt 0x4B33 input
-        checkTotal "doc/all.doc" (before <> B.cons 131 (B.drop 1 after))
+        checkTotal "doc/all.doc" (setByte 0x4B33 131 input)
     , testCase "corrupted files give a document or a parse error" $
         mapM_ (\fp -> do
                  input <- B.readFile fp
@@ -125,10 +152,17 @@ tests =
     ]
   ]
 
+-- | Replace the byte at the given offset.
+setByte :: Int -> Word8 -> B.ByteString -> B.ByteString
+setByte offset byte input =
+  let (front, back) = B.splitAt (fromIntegral offset) input
+  in front <> B.cons byte (B.drop 1 back)
+
 testFiles :: [FilePath]
 testFiles = [ "doc/" ++ f ++ ".doc"
             | f <- ["all", "lists", "tables", "notes", "changes", "fields",
-                    "images", "float", "textbox", "symbols"] ]
+                    "images", "float", "textbox", "symbols", "word1",
+                    "word95-lists"] ]
 
 -- | Reading must give a document or a parse error, never an exception.
 checkTotal :: FilePath -> B.ByteString -> IO ()

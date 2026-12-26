@@ -1,0 +1,48 @@
+Pandoc
+  Meta { unMeta = fromList [] }
+  [ Para
+      [ Str "Test"
+      , Space
+      , Str "for"
+      , Space
+      , Str "tested"
+      , Space
+      , Str "outline"
+      , Space
+      , Str "numbers."
+      ]
+  , OrderedList
+      ( 1 , Decimal , Period )
+      [ [ Para [ Str "This" , Space , Str "is" , Space , Str "1" ]
+        ]
+      , [ Para
+            [ Str "This" , Space , Str "is" , Space , Str "2." ]
+        , OrderedList
+            ( 1 , Decimal , DefaultDelim )
+            [ [ Para
+                  [ Str "This" , Space , Str "is" , Space , Str "2.1" ]
+              ]
+            , [ Para
+                  [ Str "This" , Space , Str "is" , Space , Str "2.2" ]
+              ]
+            , [ Para
+                  [ Str "This" , Space , Str "is" , Space , Str "2.3" ]
+              ]
+            ]
+        ]
+      , [ Para [ Str "This" , Space , Str "is" , Space , Str "3" ]
+        ]
+      , [ Para [ Str "This" , Space , Str "is" , Space , Str "4" ]
+        , OrderedList
+            ( 1 , Decimal , DefaultDelim )
+            [ [ Para
+                  [ Str "This" , Space , Str "is" , Space , Str "4.1" ]
+              ]
+            , [ Para
+                  [ Str "This" , Space , Str "is" , Space , Str "4.2" ]
+              ]
+            ]
+        ]
+      ]
+  , Para [ Str "End" , Space , Str "of" , Space , Str "Doc." ]
+  ]

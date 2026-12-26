@@ -223,3 +223,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----------------------------------------------------------------------
+The test file test/doc/word95-lists.doc is from LibreOffice's test suite
+(sw/qa/extras/ww8export/data/tdf150197_anlv2ListFormat.doc in
+https://git.libreoffice.org/core).  It is released under the Mozilla
+Public License, version 2.0, a copy of which is available at
+https://mozilla.org/MPL/2.0/.

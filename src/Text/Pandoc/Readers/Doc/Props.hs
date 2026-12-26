@@ -14,6 +14,9 @@ stylesheet of a legacy Word (@.doc@) file ([MS-DOC] 2.6, 2.9.271 STSH).
 module Text.Pandoc.Readers.Doc.Props
   ( Sprm(..)
   , parseGrpprl
+  , parseGrpprlFor
+  , word2Chpx
+  , word1Chpx
   , sprmSgc
   , sprmOperandInt
   , CharProps(..)
@@ -41,62 +44,12 @@ import qualified Data.IntMap.Strict as IM
 import qualified Data.IntSet as IS
 import qualified Data.List as L
 import Data.Text (Text)
-import Data.Text.Encoding (decodeUtf16LEWith)
+import qualified Data.Text as T
+import Data.Text.Encoding (decodeLatin1, decodeUtf16LEWith)
 import Data.Text.Encoding.Error (lenientDecode)
-import Data.Word (Word16)
 import Text.Pandoc.Readers.Doc.Bytes
-
--- | A property modifier with its operand.
-data Sprm = Sprm
-  { sprmOp      :: !Word16
-  , sprmOperand :: !B.ByteString
-  } deriving (Show, Eq)
-
--- | The kind of property a sprm modifies: 1 paragraph, 2 character,
--- 3 picture, 4 section, 5 table.
-sprmSgc :: Word16 -> Int
-sprmSgc op = fromIntegral ((op `shiftR` 10) .&. 7)
-
--- | Parse an array of Prls.  Parsing stops at the first malformed Prl.
-parseGrpprl :: B.ByteString -> [Sprm]
-parseGrpprl = either (const []) id . runGetStrict (untilEnd getPrl)
-
--- | A Prl: a sprm, then an operand whose size depends on the sprm's spra
--- (bits 13-15).
-getPrl :: Get Sprm
-getPrl = do
-  op <- getWord16le
-  Sprm op <$> case op `shiftR` 13 of
-    0 -> getByteString 1     -- toggle
-    1 -> getByteString 1
-    2 -> getByteString 2
-    3 -> getByteString 4
-    4 -> getByteString 2
-    5 -> getByteString 2
-    7 -> getByteString 3
-    _ | op == 0xD608 -> do   -- sprmTDefTable: u16 size, plus one
-          cb <- fromIntegral <$> getWord16le
-          getByteString (max 0 (cb - 1))
-      | op == 0xC615 -> do   -- sprmPChgTabs
-          cb <- fromIntegral <$> getWord8
-          if cb /= 255
-             then getByteString cb
-             else do
-               -- the size is computed from the tab counts
-               size <- lookAhead $ do
-                 cDel <- fromIntegral <$> getWord8
-                 skip (4 * cDel)
-                 cAdd <- fromIntegral <$> getWord8
-                 return (1 + 4 * cDel + 1 + 3 * cAdd)
-               getByteString size
-      | otherwise -> do      -- variable: a one-byte size
-          cb <- fromIntegral <$> getWord8
-          getByteString cb
-
--- | Interpret the start of an operand as a little-endian unsigned integer.
-sprmOperandInt :: Sprm -> Int
-sprmOperandInt (Sprm _ arg) =
-  foldr (\w acc -> acc * 256 + fromIntegral w) 0 (B.unpack (B.take 4 arg))
+import Text.Pandoc.Readers.Doc.Fib (WordVersion (..))
+import Text.Pandoc.Readers.Doc.Sprm
 
 -- | The character properties we track.
 data CharProps = CharProps
@@ -190,6 +143,11 @@ data ParaProps = ParaProps
   , ppTableHeader :: !Bool
   , ppDxaLeft     :: !(Maybe Int)  -- ^ left indent, twips
   , ppDxaLeft1    :: !(Maybe Int)  -- ^ first-line indent relative to left
+  , ppAnld        :: !(Maybe B.ByteString)
+    -- ^ Word 6 autonumbering: the ANLD (sprmPAnld)
+  , ppNLvlAnm     :: !Int
+    -- ^ Word 6 autonumbering level (sprmPNLvlAnm): 0 none, 1-9 outline
+    -- levels, 10 numbered, 11 bulleted
   } deriving (Show, Eq)
 
 defaultParaProps :: ParaProps
@@ -197,7 +155,7 @@ defaultParaProps = ParaProps
   { ppIstd = 0, ppJc = 0, ppInTable = False, ppTtp = False, ppItap = 0
   , ppInnerCell = False, ppInnerTtp = False, ppIlvl = 0, ppIlfo = 0
   , ppOutLvl = 9, ppTableHeader = False, ppDxaLeft = Nothing
-  , ppDxaLeft1 = Nothing }
+  , ppDxaLeft1 = Nothing, ppAnld = Nothing, ppNLvlAnm = 0 }
 
 applyPapx :: ParaProps -> [Sprm] -> ParaProps
 applyPapx = L.foldl' step
@@ -219,6 +177,8 @@ applyPapx = L.foldl' step
       0x840F -> pp { ppDxaLeft = Just (signed16 s) }
       0x8460 -> pp { ppDxaLeft1 = Just (signed16 s) }
       0x8411 -> pp { ppDxaLeft1 = Just (signed16 s) }
+      op | op == anldSprm -> pp { ppAnld = Just (sprmOperand s) }
+         | op == nLvlAnmSprm -> pp { ppNLvlAnm = sprmOperandInt s }
       _ -> pp
     signed16 s = let n = sprmOperandInt s `mod` 0x10000
                  in if n >= 0x8000 then n - 0x10000 else n
@@ -240,8 +200,12 @@ lookupStyle (Stylesheet m) istd = IM.lookup istd m
 
 -- | Parse the STSH: an LPStshi (a 2-byte size and the STSHI), then an
 -- LPStd for each style.  Malformed style definitions are skipped.
-readStylesheet :: B.ByteString -> (Int, Int) -> Either Text Stylesheet
-readStylesheet table (fc, lcb)
+readStylesheet :: WordVersion -> B.ByteString -> (Int, Int)
+               -> Either Text Stylesheet
+readStylesheet version table (fc, lcb)
+  -- the Word 1.x/2.0 stylesheet has a different format, which we don't
+  -- read; but the style codes (stc) of the built-in styles are fixed
+  | version <= Word2 = Right word2Styles
   | lcb == 0 = Right (Stylesheet IM.empty)
   | otherwise = slice fc lcb table >>= runGetStrict stsh
   where
@@ -259,20 +223,36 @@ readStylesheet table (fc, lcb)
       return $ Stylesheet $ IM.fromList
         [ (istd, st) | (istd, std) <- zip [0 ..] stds
                      , not (B.null std)
-                     , Right st <- [parseStd cbStdBase std] ]
+                     , Right st <- [parseStd version cbStdBase std] ]
+
+-- | The built-in styles of Word 1.x/2.0 that we use: Normal (stc 0) and
+-- the headings (stc 254 for Heading 1 down to 246 for Heading 9).  As
+-- these don't record formatting, heading text is not bold, etc.
+word2Styles :: Stylesheet
+word2Styles = Stylesheet $ IM.fromList $
+  (0, builtin 0 "Normal") :
+  [ (255 - n, builtin n ("heading " <> T.pack (show n))) | n <- [1 .. 9] ]
+  where
+    builtin sti name = Style { stSti = sti, stStk = 1, stBase = 0x0FFF
+                             , stName = name, stPapx = [], stChpx = [] }
 
 -- | An STD: an Stdf (StdfBase, maybe followed by StdfPost2000), the name
 -- (an Xstz), then the UPXs, which start on an even offset.
-parseStd :: Int -> B.ByteString -> Either Text Style
-parseStd cbStdBase = runGetStrict $ do
+parseStd :: WordVersion -> Int -> B.ByteString -> Either Text Style
+parseStd version cbStdBase = runGetStrict $ do
   w0 <- getWord16le
   w1 <- getWord16le
   w2 <- getWord16le
   when (cbStdBase < 6) $ fail "invalid cbSTDBaseInFile"
   skip (cbStdBase - 6)       -- rest of the Stdf
-  cch <- fromIntegral <$> getWord16le
-  nameBytes <- getByteString (2 * cch)
-  skip 2 <|> return ()       -- null terminator
+  -- the name: UTF-16 with a 2-byte count (Word 97), or 8-bit with a
+  -- 1-byte count (Word 6), followed by a null terminator
+  name <- if version == Word8
+             then do cch <- fromIntegral <$> getWord16le
+                     decodeUtf16LEWith lenientDecode <$> getByteString (2 * cch)
+             else do cch <- fromIntegral <$> getWord8
+                     decodeLatin1 <$> getByteString cch
+  skip (if version == Word8 then 2 else 1) <|> return ()
   pos <- bytesRead
   when (odd pos) $ skip 1 <|> return ()
   let stk = fromIntegral (w1 .&. 0x000F)
@@ -290,9 +270,9 @@ parseStd cbStdBase = runGetStrict $ do
   return Style { stSti = fromIntegral (w0 .&. 0x0FFF)
                , stStk = stk
                , stBase = fromIntegral (w1 `shiftR` 4)
-               , stName = decodeUtf16LEWith lenientDecode nameBytes
-               , stPapx = parseGrpprl papx
-               , stChpx = parseGrpprl chpx }
+               , stName = name
+               , stPapx = parseGrpprlFor version papx
+               , stChpx = parseGrpprlFor version chpx }
 
 -- | Skip the padding byte after a record of odd length, if present.
 optionalPadding :: Int -> Get ()
