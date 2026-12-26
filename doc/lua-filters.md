@@ -1091,7 +1091,7 @@ Meta information on a document; string-indexed collection of
 [MetaValues].
 
 Values of this type can be created with the
-[`pandoc.Meta`](#pandoc.meta) constructor. Meta values are equal
+[`pandoc.Meta`](#pandoc.Meta) constructor. Meta values are equal
 in Lua if and only if they are equal in Haskell.
 
 ## MetaValue {#type-metavalue}
@@ -1109,12 +1109,12 @@ Haskell type constructors:
 - string-indexed table → MetaMap
 
 The corresponding constructors
-[`pandoc.MetaBool`](#pandoc.metabool),
-[`pandoc.MetaString`](#pandoc.metastring),
-[`pandoc.MetaInlines`](#pandoc.metainlines),
-[`pandoc.MetaBlocks`](#pandoc.metablocks),
-[`pandoc.MetaList`](#pandoc.metalist), and
-[`pandoc.MetaMap`](#pandoc.metamap)
+[`pandoc.MetaBool`](#pandoc.MetaBool),
+[`pandoc.MetaString`](#pandoc.MetaString),
+[`pandoc.MetaInlines`](#pandoc.MetaInlines),
+[`pandoc.MetaBlocks`](#pandoc.MetaBlocks),
+[`pandoc.MetaList`](#pandoc.MetaList), and
+[`pandoc.MetaMap`](#pandoc.MetaMap)
 can be used to ensure that a value is treated in the intended
 way. E.g., an empty table is normally treated as a `MetaMap`, but
 can be made into an empty `MetaList` by calling
@@ -1789,7 +1789,7 @@ Fields:
 Small caps text
 
 Values of this type can be created with the
-[`pandoc.SmallCaps`](#pandoc.Smallcaps) constructor.
+[`pandoc.SmallCaps`](#pandoc.SmallCaps) constructor.
 
 Fields:
 
@@ -1804,7 +1804,7 @@ Fields:
 Soft line break
 
 Values of this type can be created with the
-[`pandoc.SoftBreak`](#pandoc.Softbreak) constructor.
+[`pandoc.SoftBreak`](#pandoc.SoftBreak) constructor.
 
 Fields:
 
@@ -2083,7 +2083,7 @@ Fields:
 Single citation entry
 
 Values of this type can be created with the
-[`pandoc.Citation`](#pandoc.citation) constructor.
+[`pandoc.Citation`](#pandoc.Citation) constructor.
 
 Citation values are equal in Lua if and only if they are equal in
 Haskell.
@@ -2479,7 +2479,7 @@ pandoc 2.10) Table type. Bi-directional conversion from and to
 and
 [`pandoc.utils.from_simple_table`](#pandoc.utils.from_simple_table)
 function, respectively. Instances of this type can also be created
-directly with the [`pandoc.SimpleTable`](#pandoc.simpletable)
+directly with the [`pandoc.SimpleTable`](#pandoc.SimpleTable)
 constructor.
 
 Fields:

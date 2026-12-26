@@ -20,7 +20,7 @@ Before you continue, please make sure that you have
 If you are experiencing a regression (an unwanted change of
 behavior from an earlier version of pandoc), please indicate
 this and give relevant version numbers. Be sure to check the
-release notes (https://pandoc.org/releases) for relevant
+release notes (https://pandoc.org/releases.html) for relevant
 changes, as you might find a solution there.
 
 Note that this bug tracker is for reporting bugs, not asking
