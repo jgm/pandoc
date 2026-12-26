@@ -71,6 +71,10 @@ tests = [ testGroup "code blocks"
           , "containing image" =:
             header 1 (image "imgs/foo.jpg" "" (text "Alt text")) =?>
             "\\section{\\texorpdfstring{\\protect\\pandocbounded{\\includegraphics[keepaspectratio,alt={Alt\ntext}]{imgs/foo.jpg}}}{Alt text}}"
+          , "plain text fallback" =:
+            header 2 (text "Test (" <> rawInline "tex" "\\High" <>
+                      rawInline "plain" "High" <> str ")") =?>
+            "\\subsection{\\texorpdfstring{Test (\\High)}{Test (High)}}"
           ]
         , testGroup "inline code"
           [ "struck out and highlighted" =:
