@@ -449,7 +449,16 @@ blockToMarkdown' opts (Plain inlines) = do
       startsWithSpace (SoftBreak:_) = True
       startsWithSpace (LineBreak:_) = True
       startsWithSpace _             = False
-  let escapeLineStart ils =
+  let endsLine [] = True
+      endsLine (LineBreak:_) = True
+      endsLine (SoftBreak:_) = writerWrapText opts == WrapPreserve
+      endsLine _ = False
+      -- A thematic break can also have spaces between groups of dashes.
+      dashLine n (Space:xs) = dashLine n xs
+      dashLine n (Str t:xs)
+        | T.all (== '-') t = dashLine (n + T.length t) xs
+      dashLine n xs = n >= 3 && endsLine xs
+      escapeLineStart canUnderline ils =
         case ils of
           (Str t:ys)
             | null ys || startsWithSpace ys
@@ -460,16 +469,24 @@ blockToMarkdown' opts (Plain inlines) = do
               (t == "%" && isEnabled Ext_pandoc_title_block opts &&
                            isEnabled Ext_all_symbols_escapable opts)
             -> RawInline (Format "markdown") "\\" : ils
+          (Str t:ys)
+            | not (T.null t)
+            , T.all (== '-') t
+            , not (isEnabled Ext_smart opts)
+            , dashLine (T.length t) ys || (canUnderline && endsLine ys)
+            -> RawInline (Format "markdown") "\\" : ils
+            | canUnderline, endsLine ys, not (T.null t), T.all (== '=') t
+            , T.length t == 1 || not (isEnabled Ext_mark opts)
+            -> RawInline (Format "markdown") "\\" : ils
           _ -> ils
-  -- apply escapeLineStart to the head of the list, then after each LineBreak
-  let go ils = case ils of
-                 []             -> []
-                 (LineBreak:ys) -> LineBreak : go (escapeLineStart ys)
-                 (y:ys)         -> y : go ys
+  let go [] = []
+      go xs@(y:ys)
+        | endsLine xs = y : go (escapeLineStart True ys)
+        | otherwise = y : go ys
   let inlines' =
         if variant == PlainText
            then inlines
-           else go (escapeLineStart inlines)
+           else go (escapeLineStart False inlines)
   contents <- inlineListToMarkdown opts inlines'
   return $ contents <> cr
 blockToMarkdown' opts (Para inlines) =
