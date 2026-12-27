@@ -108,6 +108,7 @@ data WriterState = WriterState
                                    -- Visible only while rendering that
                                    -- block, not its children; see
                                    -- 'takeWrapperAttr'.
+    , stFinishBlock  :: Html -> Html -- ^ Applied to each finished block of the main text
     }
 
 defaultWriterState :: WriterState
@@ -126,7 +127,8 @@ defaultWriterState = WriterState {stNotes= [],
                                   stCsl = False,
                                   stCslEntrySpacing = Nothing,
                                   stBlockLevel = 0,
-                                  stWrapperAttr = Nothing}
+                                  stWrapperAttr = Nothing,
+                                  stFinishBlock = id}
 
 -- Helpers to render HTML with the appropriate function.
 
@@ -256,18 +258,22 @@ renderHtml' = TL.toStrict . renderHtml
 writeHtmlString' :: PandocMonad m
                  => WriterState -> WriterOptions -> Pandoc -> m Text
 writeHtmlString' st opts d = do
-  (body, context) <- evalStateT (pandocToHtml opts d) st
   let colwidth = case writerWrapText opts of
                     WrapAuto -> Just (writerColumns opts)
                     _ -> Nothing
+  let toText = case (writerTemplate opts, colwidth) of
+                    (Nothing, Nothing) -> renderHtml' -- optimization, skip layout
+                    _ -> render colwidth . layoutMarkup
+  -- render each block as it is finished, so that neither the block
+  -- nor its markup need be kept
+  let finishBlock h = let !t = toText h in preEscapedText t
+  (body, context) <- evalStateT (pandocToHtml opts d)
+                       st{ stFinishBlock = finishBlock }
   (if writerPreferAscii opts
       then toEntities
       else id) <$>
     case writerTemplate opts of
-       Nothing -> return $
-         case colwidth of
-           Nothing -> renderHtml' body  -- optimization, skip layout
-           Just cols -> render (Just cols) $ layoutMarkup body
+       Nothing -> return $ toText body
        Just tpl -> do
          -- warn if empty lang
          when (isNothing (getField "lang" context :: Maybe Text) &&
@@ -329,7 +335,7 @@ pandocToHtml opts (Pandoc meta blocks) = do
   toc <- if writerTableOfContents opts && slideVariant /= S5Slides
             then fmap layoutMarkup <$> tableOfContents opts sects
             else return Nothing
-  blocks' <- blockListToHtml opts sects
+  blocks' <- flowToHtml opts sects
   notes <- do
     -- make the st private just to be safe, since we modify it right afterwards
     st <- get
@@ -925,7 +931,7 @@ blockToHtmlInner opts (Div (ident, "section":dclasses, dkvs)
   inSection <- gets stInSection
   innerContents <- do
     modify $ \st -> st{ stInSection = True }
-    res <- blockListToHtml opts innerSecs
+    res <- flowToHtml opts innerSecs
     modify $ \st -> st{ stInSection = inSection }
     notes <- gets stNotes
     let emitNotes = writerReferenceLocation opts == EndOfSection &&
@@ -1498,6 +1504,23 @@ blockListToHtml :: PandocMonad m
 blockListToHtml opts lst =
   mconcat . intersperse (nl) . filter (not . isEmptyMarkup)
     <$> mapM (blockToHtml opts) lst
+
+-- | Like 'blockListToHtml', but for the main text: applies
+-- 'stFinishBlock' to each block.
+flowToHtml :: PandocMonad m
+           => WriterOptions -> [Block] -> StateT WriterState m Html
+flowToHtml opts lst =
+  mconcat . intersperse (nl) . filter (not . isEmptyMarkup)
+    <$> mapM go lst
+ where
+  go b = do
+    h <- blockToHtml opts b
+    finish <- gets stFinishBlock
+    return $! case b of
+      Div (_, "section":_, _) _ -> h  -- its blocks are finished already
+      RawBlock _ _ -> h
+      _ | isEmptyMarkup h -> h
+        | otherwise -> finish h
 
 -- | Convert list of Pandoc inline elements to HTML.
 inlineListToHtml :: PandocMonad m => WriterOptions -> [Inline] -> StateT WriterState m Html
