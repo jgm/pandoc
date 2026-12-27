@@ -103,12 +103,12 @@ if arch(wasm32)
 source-repository-package
   type: git
   location: https://github.com/jgm/typst-hs.git
-  tag: f0c4dc9bc890178ed2dbab31bce372927b378062
+  tag: 1a707c672e240d086e88ea5e6870eb04ce48a72d
 
 source-repository-package
   type: git
   location: https://github.com/jgm/texmath.git
-  tag: e7f6f42aacbb85dc7d0223662aed30500b435c86
+  tag: 30a54f0f935f932de9eec84eaa683fa2062b5811
 
 source-repository-package
   type: git
@@ -126,4 +126,15 @@ source-repository-package
   location: https://github.com/jgm/commonmark-hs.git
   tag: a28dbfb33e18423e392e01bff71bd8d0ea8fac02
   subdir: commonmark-extensions
+
+source-repository-package
+  type: git
+  location: https://github.com/jgm/skylighting.git
+  tag: a8210518883707c9adc89c8d8cdab1708ee013ff
+  subdir: skylighting-core
+
+source-repository-package
+  type: git
+  location: https://github.com/jgm/citeproc.git
+  tag: 32ef32e9339e66939750d8dc1ef12cdde979f3f8
 

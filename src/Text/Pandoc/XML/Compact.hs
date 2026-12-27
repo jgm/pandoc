@@ -126,7 +126,7 @@ parseOptions :: M.Map Text Text -> X.ParseOptions
 parseOptions entityMap =
   X.defaultParseOptions
     { X.optExtraEntities =
-        M.fromDistinctAscList [ (TE.encodeUtf8 k, TE.encodeUtf8 v)
+        M.fromDistinctAscList [ (TE.encodeUtf8 k, X.entityText v)
                               | (k, v) <- M.toAscList entityMap ] }
 
 -- | The input as UTF-8. The text has already been decoded, so an

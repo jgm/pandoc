@@ -21,7 +21,9 @@ extra-deps:
 - hslua-packaging-2.4.1
 - hslua-typing-0.2.0
 - skylighting-0.16.2
-- skylighting-core-0.16.2
+- git: https://github.com/jgm/skylighting.git
+  commit: a8210518883707c9adc89c8d8cdab1708ee013ff
+  subdirs: [skylighting-core]
 - skylighting-format-blaze-html-0.1.3
 - typst-symbols-0.3
 - git: https://github.com/jgm/zip-archive.git
@@ -32,10 +34,11 @@ extra-deps:
 - ipynb-0.3
 - unicode-collation-0.1.5
 - git: https://github.com/jgm/typst-hs.git
-  commit: f0c4dc9bc890178ed2dbab31bce372927b378062
-- citeproc-0.14.3
+  commit: 1a707c672e240d086e88ea5e6870eb04ce48a72d
+- git: https://github.com/jgm/citeproc.git
+  commit: 32ef32e9339e66939750d8dc1ef12cdde979f3f8
 - git: https://github.com/jgm/texmath.git
-  commit: e7f6f42aacbb85dc7d0223662aed30500b435c86
+  commit: 30a54f0f935f932de9eec84eaa683fa2062b5811
 - doctemplates-0.12
 - doclayout-0.6.1
 - git: https://github.com/jgm/commonmark-hs.git
@@ -44,7 +47,7 @@ extra-deps:
 - commonmark-pandoc-0.3.1
 - pandoc-types-1.24
 - pandoc-lua-marshal-0.4
-- fast-xml-0.2.0.2
+- fast-xml-0.3.0.0
 # needed because not yet in nixpkgs:
 - gridtables-0.1.1.1
 - djot-0.1.4.3
