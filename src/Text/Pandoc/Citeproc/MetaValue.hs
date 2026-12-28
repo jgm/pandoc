@@ -89,17 +89,18 @@ dateToMetaValue date =
         (y:_) | y > 9999 || y < -10000 -> ('y':)
         _ -> id) $
     case dps of
-      (y:m:d:_)
-       | y < -1     -> printf "%05d-%02d-%02d" (y+1) m d
-       | otherwise  -> printf "%04d-%02d-%02d" y m d
-      (y:m:[])
-       | y < -1     -> printf "%05d-%02d" (y+1) m
-       | otherwise  -> printf "%04d-%02d" y m
-      (y:[])
-       | y == 0     -> printf "" -- used for open range
-       | y < -1     -> printf "%05d" (y+1)
-       | otherwise  -> printf "%04d" y
-      _             -> mempty
+      (y:m:d:_) -> formatYear y ++ printf "-%02d-%02d" m d
+      (y:m:[])  -> formatYear y ++ printf "-%02d" m
+      (0:[])    -> "" -- used for open range
+      (y:[])    -> formatYear y
+      _         -> mempty
+
+  -- CSL skips year zero, whereas EDTF uses it for 1 BC.
+  formatYear :: Int -> String
+  formatYear y
+    | y < -1    = printf "%05d" (y+1)
+    | y == -1   = "0000"
+    | otherwise = printf "%04d" y
 
 metaValueToReference :: MetaValue
                      -> Maybe (Reference Inlines)
