@@ -62,6 +62,7 @@ instance PandocMonad PandocLua where
   lookupEnv = IO.lookupEnv
   getCurrentTime = IO.getCurrentTime
   getCurrentTimeZone = IO.getCurrentTimeZone
+  getCurrentDirectory = IO.getCurrentDirectory
   newStdGen = IO.newStdGen
   newUniqueHash = IO.newUniqueHash
 

@@ -24,6 +24,7 @@ module Text.Pandoc.Sources
   , UpdateSourcePos(..)
   , sourcesToText
   , initialSourceName
+  , relativizeSourceNames
   , addToSources
   , ensureFinalNewlines
   , addToInput
@@ -59,6 +60,7 @@ import Data.Char (isSpace, isLetter, isAlphaNum, isDigit, isHexDigit)
 import Data.String (IsString(..))
 import GHC.Exts (inline)
 import qualified Data.List.NonEmpty as NonEmpty
+import Text.Pandoc.Shared (makeRelativePath)
 
 -- | A list of inputs labeled with source positions.  It is assumed
 -- that the 'Text's have @\n@ line endings.
@@ -157,6 +159,12 @@ instance UpdateSourcePos Sources Char where
 initialSourceName :: Sources -> FilePath
 initialSourceName (Sources []) = ""
 initialSourceName (Sources ((pos,_):_)) = sourceName pos
+
+-- | Make source names relative to the given directory.
+relativizeSourceNames :: FilePath -> Sources -> Sources
+relativizeSourceNames base (Sources xs) = Sources
+  [ (setSourceName pos (makeRelativePath base (sourceName pos)), t)
+  | (pos, t) <- xs ]
 
 -- | Add some text to the beginning of the input sources.
 -- This simplifies code that expands macros.

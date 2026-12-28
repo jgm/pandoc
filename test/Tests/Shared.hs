@@ -32,6 +32,7 @@ tests = [ testGroup "compactifyDL"
                in  compactifyDL x == x)
           ]
         , testGroup "collapseFilePath" testCollapse
+        , testGroup "makeRelativePath" testMakeRelativePath
         , testGroup "toLegacyTable" testLegacyTable
         , testGroup "table of contents" testTOC
         , testGroup "stringifyInlines"
@@ -88,6 +89,16 @@ testTOC = [ givesTOC "empty case" $ mempty =?> bulletList []
               divWith ("sec",["section"],[]) (header 1 "H1") =?>
               bulletList [plain $ linkId "toc-sec" "#sec" "" "H1"]
           ]
+
+testMakeRelativePath :: [TestTree]
+testMakeRelativePath = map (testCase "makeRelativePath")
+  [ makeRelativePath "/data" "/data/test/chapter-01/readme.md"
+      @?= "test/chapter-01/readme.md"
+  , makeRelativePath "/data/test" "/data/other/file.md"
+      @?= "../other/file.md"
+  , makeRelativePath "/data" "/data" @?= "."
+  , makeRelativePath "/data" "test/readme.md" @?= "test/readme.md"
+  ]
 
 testCollapse :: [TestTree]
 testCollapse = map (testCase "collapse")

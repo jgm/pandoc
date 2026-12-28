@@ -75,8 +75,11 @@ readMarkdown :: (PandocMonad m, ToSources a)
              -> m Pandoc
 {-# SPECIALIZE readMarkdown :: ToSources a => ReaderOptions -> a -> PandocIO Pandoc #-}
 readMarkdown opts s = do
+  sources <- if isEnabled Ext_rebase_relative_paths opts
+               then (`relativizeSourceNames` toSources s) <$> getCurrentDirectory
+               else return (toSources s)
   parsed <- readWithM parseMarkdown def{ stateOptions = opts }
-                (ensureFinalNewlines 3 (toSources s))
+                (ensureFinalNewlines 3 sources)
   case parsed of
     Right result -> return result
     Left e       -> throwError e

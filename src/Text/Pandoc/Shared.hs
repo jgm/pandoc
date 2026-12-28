@@ -75,6 +75,7 @@ module Text.Pandoc.Shared (
                      inDirectory,
                      makeCanonical,
                      collapseFilePath,
+                      makeRelativePath,
                      filteredFilesFromArchive,
                      -- * for squashing blocks
                      blocksToInlines,
@@ -106,7 +107,7 @@ import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Text.Emoji as Emoji
 import System.Directory
-import System.FilePath (isPathSeparator, splitDirectories)
+import System.FilePath (isAbsolute, isPathSeparator, splitDirectories, splitDrive)
 import qualified System.FilePath.Posix as Posix
 import Text.HTML.TagSoup (RenderOptions (..), Tag (..), renderOptions,
                           renderTagsOptions)
@@ -874,6 +875,26 @@ collapseFilePath = Posix.joinPath . reverse . L.foldl' go [] . splitDirectories
     isSingleton [x] = Just x
     isSingleton _   = Nothing
     checkPathSeperator = fmap isPathSeparator . isSingleton
+
+-- | Make a path relative to a directory. Both paths must be absolute
+-- and on the same drive; otherwise the path is returned unchanged.
+makeRelativePath :: FilePath -> FilePath -> FilePath
+makeRelativePath base path
+  | not (isAbsolute base && isAbsolute path) = path
+  | map toLower (fst (splitDrive base')) /=
+      map toLower (fst (splitDrive path')) = path
+  | otherwise = case relativeParts of
+      [] -> "."
+      _  -> Posix.joinPath relativeParts
+ where
+  base' = collapseFilePath base
+  path' = collapseFilePath path
+  (baseRest, pathRest) =
+    dropCommon (splitDirectories base') (splitDirectories path')
+  relativeParts = replicate (length baseRest) ".." ++ pathRest
+  dropCommon (x:xs) (y:ys)
+    | x == y = dropCommon xs ys
+  dropCommon xs ys = (xs, ys)
 
 --
 -- File selection from the archive

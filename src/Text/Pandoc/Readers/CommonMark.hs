@@ -22,7 +22,7 @@ import Commonmark
 import Commonmark.Extensions
 import Commonmark.Pandoc
 import Data.Text (Text)
-import Text.Pandoc.Class.PandocMonad (PandocMonad)
+import Text.Pandoc.Class.PandocMonad (PandocMonad(..))
 import Text.Pandoc.Definition
 import Text.Pandoc.Builder as B
 import Text.Pandoc.Options
@@ -33,19 +33,25 @@ import Data.Functor.Identity (runIdentity)
 import Data.Typeable
 import Text.Pandoc.Parsing (runParserT, getInput, getPosition,
                             runF, defaultParserState, option, many1, anyChar,
-                            Sources(..), ToSources(..), ParsecT, Future,
+                            Sources(..), relativizeSourceNames, ToSources(..), ParsecT, Future,
                             incSourceLine, fromParsecError)
 import Text.Pandoc.Walk (walk)
 import qualified Data.Text as T
 import qualified Data.Attoparsec.Text as A
 import Control.Applicative ((<|>))
 
+getSources :: (PandocMonad m, ToSources a) => ReaderOptions -> a -> m Sources
+getSources opts s
+  | isEnabled Ext_rebase_relative_paths opts =
+      (`relativizeSourceNames` toSources s) <$> getCurrentDirectory
+  | otherwise = return (toSources s)
+
 -- | Parse a CommonMark formatted string into a 'Pandoc' structure.
 readCommonMark :: (PandocMonad m, ToSources a)
                => ReaderOptions -> a -> m Pandoc
 readCommonMark opts s
   | isEnabled Ext_yaml_metadata_block opts = do
-    let sources = toSources s
+    sources <- getSources opts s
     let firstSourceName = case unSources sources of
                                ((pos,_):_) -> sourceName pos
                                _ -> ""
@@ -67,7 +73,7 @@ readCommonMark opts s
         Pandoc _ bs <- readCommonMarkBody opts sources body
         return $ Pandoc (runF meta defaultParserState) bs
   | otherwise = do
-    let sources = toSources s
+    sources <- getSources opts s
     let toks = concatMap sourceToToks (unSources sources)
     readCommonMarkBody opts sources toks
 

@@ -20,6 +20,7 @@ module Text.Pandoc.Class.IO
   ( fileExists
   , getCurrentTime
   , getCurrentTimeZone
+  , getCurrentDirectory
   , getDataFileName
   , getModificationTime
   , glob
@@ -43,6 +44,7 @@ import Data.Time (TimeZone, UTCTime)
 import Data.Unique (hashUnique)
 import Network.URI (unEscapeString)
 import System.Directory (createDirectoryIfMissing)
+import qualified System.Directory as Directory
 import System.FilePath ((</>), takeDirectory, takeFileName, normalise, takeExtension)
 import qualified System.FilePath.Posix as Posix
 import System.IO (stderr)
@@ -101,6 +103,9 @@ getCurrentTime = liftIO Data.Time.getCurrentTime
 -- | Get the locale's time zone.
 getCurrentTimeZone :: MonadIO m => m TimeZone
 getCurrentTimeZone = liftIO Data.Time.LocalTime.getCurrentTimeZone
+
+getCurrentDirectory :: MonadIO m => m FilePath
+getCurrentDirectory = liftIO Directory.getCurrentDirectory
 
 -- | Return a new generator for random numbers.
 newStdGen :: MonadIO m => m StdGen

@@ -196,6 +196,7 @@ instance PandocMonad PandocPure where
   getCurrentTime = getsPureState stTime
 
   getCurrentTimeZone = getsPureState stTimeZone
+  getCurrentDirectory = return "."
 
   newStdGen = do
     oldGen <- getsPureState stStdGen

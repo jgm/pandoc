@@ -117,6 +117,8 @@ class (Functor m, Applicative m, Monad m, MonadError PandocError m)
   getCurrentTime :: m UTCTime
   -- | Get the locale's time zone.
   getCurrentTimeZone :: m TimeZone
+  -- | Get the current working directory.
+  getCurrentDirectory :: m FilePath
   -- | Return a new generator for random numbers.
   newStdGen :: m StdGen
   -- | Return a new unique integer.
@@ -659,6 +661,7 @@ instance (MonadTrans t, PandocMonad m, Functor (t m),
   lookupEnv = lift . lookupEnv
   getCurrentTime = lift getCurrentTime
   getCurrentTimeZone = lift getCurrentTimeZone
+  getCurrentDirectory = lift getCurrentDirectory
   newStdGen = lift newStdGen
   newUniqueHash = lift newUniqueHash
   openURL = lift . openURL
@@ -677,6 +680,7 @@ instance {-# OVERLAPS #-} PandocMonad m => PandocMonad (ParsecT s st m) where
   lookupEnv = lift . lookupEnv
   getCurrentTime = lift getCurrentTime
   getCurrentTimeZone = lift getCurrentTimeZone
+  getCurrentDirectory = lift getCurrentDirectory
   newStdGen = lift newStdGen
   newUniqueHash = lift newUniqueHash
   openURL = lift . openURL
