@@ -25,6 +25,7 @@ import Control.Monad.State.Strict
     ( MonadState(get, put),
       gets,
       modify,
+      lift,
       evalStateT )
 import Control.Monad
     ( MonadPlus(mplus),
@@ -70,6 +71,7 @@ import Text.Pandoc.Writers.LaTeX.Util (stringToLaTeX, StringContext(..),
                                        toLabel, inCmd, withExternalNotes,
                                        wrapDiv, hypertarget, labelFor,
                                        getListingsLanguage, mbBraced)
+import Text.Pandoc.Writers.Markdown (writePlain)
 import Text.Pandoc.Writers.Shared
 import qualified Data.Attoparsec.Text as A
 import qualified Text.Pandoc.UTF8 as UTF8
@@ -802,10 +804,19 @@ sectionHeader :: PandocMonad m
               -> [Inline]
               -> LW m (Doc Text)
 sectionHeader classes ident level lst = do
+  opts <- gets stOptions
   let unnumbered = "unnumbered" `elem` classes
   let unlisted = "unlisted" `elem` classes
   txt <- inlineListToLaTeX lst
-  plain <- stringToLaTeX TextString $ stringifyInlines lst
+  let toPlain (Note _) = Span nullAttr []
+      toPlain (Image _ alt _) = Span nullAttr alt
+      toPlain x = x
+  let plainOpts = opts{ writerTemplate = Nothing
+                      , writerTableOfContents = False
+                      , writerWrapText = WrapNone }
+  plainText <- lift $ trim <$> writePlain plainOpts
+                (Pandoc nullMeta [Plain (walk toPlain lst)])
+  plain <- stringToLaTeX TextString plainText
   let removeInvalidInline (Note _)             = []
       removeInvalidInline (Span (id', _, _) _) | not (T.null id') = []
       removeInvalidInline Image{}            = []
@@ -824,7 +835,6 @@ sectionHeader classes ident level lst = do
                          <> braces txt
                          <> braces (literal plain))
   book <- gets stHasChapters
-  opts <- gets stOptions
   let topLevelDivision = if book && writerTopLevelDivision opts == TopLevelDefault
                          then TopLevelChapter
                          else writerTopLevelDivision opts
