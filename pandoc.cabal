@@ -882,6 +882,7 @@ test-suite test-pandoc
   build-depends:  pandoc,
                   Diff              >= 0.2     && < 2.1,
                   Glob              >= 0.7     && < 0.11,
+                  aeson             >= 2.0.1.0 && < 2.4,
                   bytestring        >= 0.9     && < 0.13,
                   directory         >= 1.2.5   && < 1.4,
                   doctemplates      >= 0.12    && < 0.13,

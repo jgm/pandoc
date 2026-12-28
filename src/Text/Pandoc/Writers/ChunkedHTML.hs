@@ -22,7 +22,7 @@ import Text.Pandoc.Class (PandocMonad, getPOSIXTime, runPure,
 import Text.Pandoc.MediaBag (mediaItems)
 import qualified Data.ByteString.Lazy as BL
 import Text.Pandoc.Chunks (splitIntoChunks, Chunk(..), ChunkedDoc(..),
-                           SecInfo(..), tocToList)
+                           SecInfo(..), toTOCTree, tocToList)
 import Text.Pandoc.URI (isURI)
 import Data.Text (Text)
 import Data.Tree
@@ -85,8 +85,8 @@ writeChunkedHTML opts (Pandoc meta blocks) = do
                    (x:xs) -> x{ chunkPrev = Just topChunk } : xs
 
   let Node secinfo secs = chunkedTOC chunkedDoc
-  let tocTree = Node secinfo{ secTitle = docTitle meta,
-                              secPath = "index.html" } secs
+  let root = secinfo{ secTitle = docTitle meta, secPath = "index.html" }
+  let tocTree = Node root secs
   let tree = buildTOC opts tocTree
   renderedTOC <- writeHtml5String opts{ writerTemplate = Nothing }
                     (Pandoc nullMeta [tree])
@@ -102,8 +102,18 @@ writeChunkedHTML opts (Pandoc meta blocks) = do
                       . defField "math" tocMathVariable
                       $ writerVariables opts }
   entries <- mapM (chunkToEntry opts' meta topChunk) (topChunk : chunks)
+  -- The preamble page has everything before the first section that
+  -- starts a new page.  If the sitemap has no link to a heading on the
+  -- preamble page, add a direct link to the preamble page.
+  let sitemapTree = case chunks of
+        c:_ | chunkLevel c == 0
+            , let path = chunkPath c
+            , path `notElem` ["", "index.html", "sitemap.json"]
+            , null (subForest (toTOCTree (chunkContents c)))
+            -> Node root (Node root{ secPath = T.pack path } [] : secs)
+        _ -> tocTree
   let sitemap = toEntry "sitemap.json" epochtime
-                  (encode $ toJSON $ tocTreeToContext tocTree)
+                  (encode $ toJSON $ tocTreeToContext sitemapTree)
   let archive = foldr addEntryToArchive emptyArchive
                  (sitemap : entries ++ mediaEntries)
   return $ fromArchive archive

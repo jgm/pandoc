@@ -1,10 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Tests.Writers.HTML (tests) where
 
+import Codec.Archive.Zip (findEntryByPath, fromEntry, toArchive)
+import Data.Aeson (decode, (.:))
+import Data.Aeson.Types (parseMaybe)
 import Data.Text (unpack)
 import qualified Data.Text as T
 import Test.Tasty
-import Test.Tasty.HUnit (HasCallStack)
+import Test.Tasty.HUnit (HasCallStack, testCase, (@?=))
 import Tests.Helpers
 import Text.Pandoc
 import Text.Pandoc.Arbitrary ()
@@ -12,6 +15,14 @@ import Text.Pandoc.Builder
 
 htmlWithOpts :: (ToPandoc a) => WriterOptions -> a -> String
 htmlWithOpts opts = unpack . purely (writeHtml4String opts{ writerWrapText = WrapNone }) . toPandoc
+
+sitemapPaths :: WriterOptions -> Pandoc -> Maybe [T.Text]
+sitemapPaths opts input = do
+  let archive = toArchive $ purely (writeChunkedHTML opts) input
+  entry <- findEntryByPath "sitemap.json" archive
+  sitemap <- decode (fromEntry entry)
+  let path s = s .: "section" >>= (.: "path")
+  parseMaybe (\s -> s .: "subsections" >>= mapM path) sitemap
 
 html :: (ToPandoc a) => a -> String
 html = htmlWithOpts def
@@ -55,7 +66,25 @@ noteTestDoc =
 
 tests :: [TestTree]
 tests =
-  [ testGroup "inline code"
+  [ testGroup "chunked HTML sitemap (#9490)"
+      [ testCase "preamble before a section" $
+          pages (para "Dedication" <> header 1 "Intro") @?=
+            Just ["part-001.html", "part-002.html#intro"]
+      , testCase "no headings" $
+          pages (para "Dedication") @?= Just ["part-001.html"]
+      , testCase "section already on the first page" $
+          pages (header 2 "Early" <> header 1 "Intro") @?=
+            Just ["part-001.html#early", "part-002.html#intro"]
+      , testCase "a later heading shares the preamble identifier" $ do
+          let input = setMeta "title" (text "Intro") $ doc $
+                        para "Dedication" <> headerWith ("intro-1",[],[]) 1 "Start"
+          fmap (take 1) (sitemapPaths numbered input) @?= Just ["part-001.html"]
+      , testCase "reserved filenames" $
+          mapM_ (\name -> sitemapPaths def{ writerChunkTemplate = name }
+                            (doc (para "Dedication")) @?= Just [])
+                ["index.html", "sitemap.json"]
+      ]
+  , testGroup "inline code"
     [ "basic" =: code "@&" =?> "<code>@&amp;</code>"
     , "haskell" =: codeWith ("",["haskell"],[]) ">>="
       =?> "<code class=\"sourceCode haskell\"><span class=\"op\">&gt;&gt;=</span></code>"
@@ -210,6 +239,8 @@ tests =
       ]
   ]
   where
+    numbered = def{ writerChunkTemplate = "part-%n.html" }
+    pages = sitemapPaths numbered . doc
     tQ :: (ToString a, ToPandoc a)
          => String -> (a, String) -> TestTree
     tQ = test htmlQTags
