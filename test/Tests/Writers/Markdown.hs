@@ -46,6 +46,40 @@ tests = [ "indented code after list"
              =: bulletList [ plain "foo" <> bulletList [ plain "bar" ],
                              plain "baz" ]
              =?> "- foo\n  - bar\n- baz\n"
+        , "tight alphabetic sublist starting at one"
+             =: bulletList [plain "Parent" <>
+                   orderedListWith (1, LowerAlpha, Period) [plain "first"],
+                   plain "Next"]
+             =?> "- Parent\n  a.  first\n- Next\n"
+        , "blank before a non-one ordered sublist"
+             =: bulletList [plain "Parent" <>
+                   orderedListWith (3, Decimal, Period) [plain "third"],
+                   plain "Next"]
+             =?> "- Parent\n\n  3.  third\n\n- Next\n"
+        , "non-one sublist inside a quoted list item"
+             =: bulletList [blockQuote $ plain "Parent" <>
+                   orderedListWith (3, Decimal, Period) [plain "third"]]
+             =?> "- > Parent\n  >\n  > 3.  third\n"
+        , "blank before non-one ordered sublist in a definition"
+             =: definitionList [("Term", [plain "Parent" <>
+                   orderedListWith (3, Decimal, Period) [plain "third"]])]
+             =?> "Term\n: Parent\n\n  3.  third"
+        , "a sublist in a later definition leaves earlier definitions tight"
+             =: definitionList [("Term", [plain "Other", plain "Parent" <>
+                   orderedListWith (3, Decimal, Period) [plain "third"]])]
+             =?> "Term\n: Other\n: Parent\n\n  3.  third"
+        , test (markdownWithOpts defopts{writerExtensions =
+                    disableExtension Ext_startnum pandocExtensions})
+             "no extra blank for a renumbered ordered sublist" $
+             bulletList [plain "Parent" <>
+                   orderedListWith (3, Decimal, Period) [plain "third"]]
+             =?> ("- Parent\n  1.  third\n" :: String)
+        , test (markdownWithOpts defopts{writerExtensions =
+                    disableExtension Ext_fancy_lists pandocExtensions})
+             "blank before a numeric marker from an example list" $
+             bulletList [plain "Parent" <>
+                   orderedListWith (3, Example, TwoParens) [plain "third"]]
+             =?> ("- Parent\n\n  3.  third" :: String)
         , "emph/strong with spaces (#10696)"
              =: emph (str "f" <> strong (space <> str "d" <> space)) <> str "l" =?>
              "*f **d*** l"

@@ -954,6 +954,15 @@ listStart = bulletListStart
         <|> Control.Monad.void (orderedListStart Nothing)
         <|> defListStart
 
+-- Within a list item, an ordered sublist may interrupt a paragraph
+-- only if it starts at one.  Keep listStart for extracting list items.
+interruptingListStart :: PandocMonad m => MarkdownParser m ()
+interruptingListStart = bulletListStart
+                    <|> try (do
+                          (start, _, _) <- orderedListStart Nothing
+                          guard (start == 1))
+                    <|> defListStart
+
 listLine :: PandocMonad m => Int -> MarkdownParser m Text
 listLine continuationIndent = try $ do
   notFollowedBy' (do gobbleSpaces continuationIndent
@@ -1053,8 +1062,6 @@ listItem fourSpaceRule start = try $ do
 orderedList :: PandocMonad m => MarkdownParser m (F Blocks)
 orderedList = try $ do
   (start, style, delim) <- lookAhead (orderedListStart Nothing)
-  ctx <- stateParserContext <$> getState
-  when (ctx == ListItemState) $ guard (start == 1)
   unless (style `elem` [DefaultStyle, Decimal, Example] &&
           delim `elem` [DefaultDelim, Period]) $
     guardEnabled Ext_fancy_lists
@@ -1139,7 +1146,7 @@ para = try $ do
                    <* lookAhead header)
               <|> (guardEnabled Ext_lists_without_preceding_blankline
                     -- Avoid creating a paragraph in a nested list.
-                    <* notFollowedBy' (inList <* listStart))
+                    <* notFollowedBy' (inList <* interruptingListStart))
               <|> do guardEnabled Ext_native_divs
                      inHtmlBlock <- stateInHtmlBlock <$> getState
                      case inHtmlBlock of
@@ -1742,7 +1749,7 @@ code = try $ do
               (   takeWhile1P (\c -> c /= '`' && c /= '\n')
               <|> takeWhile1P (== '`')
               <|> (char '\n'
-                    >> notFollowedBy (inList >> listStart)
+                    >> notFollowedBy (inList >> interruptingListStart)
                     >> notFollowedBy' blankline
                     >> return " "))
               (try $ skipSpaces
@@ -1923,8 +1930,11 @@ endline = try $ do
   notFollowedBy blankline
   getState >>= guard . stateAllowLineBreaks
   -- parse potential list-starts differently if in a list:
-  notFollowedBy (inList >> listStart)
-  guardDisabled Ext_lists_without_preceding_blankline <|> notFollowedBy listStart
+  ctx <- stateParserContext <$> getState
+  if ctx == ListItemState
+     then notFollowedBy interruptingListStart
+     else guardDisabled Ext_lists_without_preceding_blankline <|>
+          notFollowedBy listStart
   guardEnabled Ext_blank_before_blockquote <|> notFollowedBy emailBlockQuoteStart
   guardEnabled Ext_blank_before_header <|> (notFollowedBy . char =<< atxChar) -- atx header
   guardDisabled Ext_backtick_code_blocks <|>

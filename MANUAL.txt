@@ -4613,10 +4613,10 @@ character of the list marker:
 
       continuation paragraph
 
-List items may include other lists.  In this case the preceding blank
-line is optional.  The nested list must be indented to line up with
-the first non-space character after the list marker of the
-containing list item.
+List items may include other lists.  The nested list must be indented
+to line up with the first non-space character after the list marker
+of the containing list item.  A blank line before a nested list is
+usually optional.
 
     * fruits
       + apples
@@ -4627,6 +4627,17 @@ containing list item.
     * vegetables
       + broccoli
       + chard
+
+As with `commonmark`, an ordered sublist can interrupt a paragraph
+only if it starts at `1`.  This keeps parenthesized dates from
+starting lists by accident.  With `fancy_lists`, markers such as
+`a.` and `i.` also count as `1`.  To start a sublist at a different
+number after a paragraph, insert a blank line.
+
+    * More items
+
+      3. third
+      4. fourth
 
 As noted above, Markdown allows you to write list items "lazily," instead of
 indenting continuation lines. However, if there are multiple paragraphs or
@@ -4692,10 +4703,6 @@ ordered list marker in place of a numeral:
     #. two
 
 Note:  the '`#`' ordered list marker doesn't work with `commonmark`.
-
-As with `commonmark`, ordered sublists must start with `1` or the
-equivalent (e.g., `i` or `a`). This helps avoid unintentional
-lists caused by things like parenthesized dates.
 
 ### Extension: `startnum` ###
 
