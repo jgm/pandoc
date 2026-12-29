@@ -181,14 +181,16 @@ pandocToLaTeX options (Pandoc meta blocks) = do
   main <- blockListToLaTeX blocks'''
   biblioTitle <- inlineListToLaTeX lastHeader
   st <- get
-  titleMeta <- escapeCommas <$> -- see #10501
-                stringToLaTeX TextString (stringifyInlines $ docTitle meta)
-  subtitleMeta <- stringToLaTeX TextString
-                    (stringifyInlines $ lookupMetaInlines "subtitle" meta)
+  -- Put braces around metadata that contains a comma, because xmp metadata
+  -- split into a list on commas:
   let maybeBraced s = -- put braces around a name if it contains a comma
         if T.any (== ',') s
            then "{" <> s <> "}"
            else s
+  titleMeta <- maybeBraced <$>
+                stringToLaTeX TextString (stringifyInlines $ docTitle meta)
+  subtitleMeta <- maybeBraced <$> stringToLaTeX TextString
+                    (stringifyInlines $ lookupMetaInlines "subtitle" meta)
   authorsMeta <- mapM
     (fmap maybeBraced . stringToLaTeX TextString . stringifyInlines) $
     docAuthors meta
@@ -334,10 +336,6 @@ pandocToLaTeX options (Pandoc meta blocks) = do
            ((render Nothing <$> getField "dir" context) ==
                Just ("rtl" :: Text)) context
   return $ renderWithTemplate options context' main
-
--- Commas in title-meta need to be put in braces; see #10501
-escapeCommas :: Text -> Text
-escapeCommas = T.replace "," "{,}"
 
 toSlides :: PandocMonad m => [Block] -> LW m [Block]
 toSlides bs = do
