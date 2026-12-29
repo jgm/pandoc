@@ -185,8 +185,13 @@ pandocToLaTeX options (Pandoc meta blocks) = do
                 stringToLaTeX TextString (stringifyInlines $ docTitle meta)
   subtitleMeta <- stringToLaTeX TextString
                     (stringifyInlines $ lookupMetaInlines "subtitle" meta)
-  authorsMeta <- mapM (stringToLaTeX TextString . stringifyInlines) $
-                   docAuthors meta
+  let maybeBraced s = -- put braces around a name if it contains a comma
+        if T.any (== ',') s
+           then "{" <> s <> "}"
+           else s
+  authorsMeta <- mapM
+    (fmap maybeBraced . stringToLaTeX TextString . stringifyInlines) $
+    docAuthors meta
   -- The trailer ID is as hash used to identify the PDF. Taking control of its
   -- value is important when aiming for reproducible PDF generation. Setting
   -- `SOURCE_DATE_EPOCH` is the traditional method used to control
@@ -243,7 +248,7 @@ pandocToLaTeX options (Pandoc meta blocks) = do
                   defField "title-meta" titleMeta $
                   defField "subtitle-meta" subtitleMeta $
                   defField "author-meta"
-                        (T.intercalate "; " authorsMeta) $
+                        (T.intercalate ", " authorsMeta) $
                   defField "documentclass" documentClass $
                   defField "verbatim-in-note" (stVerbInNote st) $
                   defField "tables" (stTable st) $

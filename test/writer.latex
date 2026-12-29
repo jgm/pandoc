@@ -71,7 +71,7 @@
 \makeatother
 \hypersetup{
   pdftitle={Pandoc Test Suite},
-  pdfauthor={John MacFarlane; Anonymous},
+  pdfauthor={John MacFarlane, Anonymous},
   hidelinks,
   pdfcreator={LaTeX via pandoc}}
 
