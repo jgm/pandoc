@@ -11,6 +11,7 @@ module Text.Pandoc.Writers.Docx.Types
   ( EnvProps (..)
   , WriterEnv (..)
   , defaultWriterEnv
+  , ImageData
   , WriterState (..)
   , defaultWriterState
   , WS
@@ -88,6 +89,7 @@ data WriterEnv = WriterEnv
   , envListNumId      :: Int
   , envInDel          :: Bool
   , envInNote         :: Bool
+  , envMediaPaths     :: Set.Set FilePath  -- media copied from reference.docx
   , envChangesAuthor  :: Text
   , envChangesDate    :: Text
   , envPrintWidth     :: Integer  -- in points
@@ -105,6 +107,7 @@ defaultWriterEnv = WriterEnv
   , envListNumId = 1
   , envInDel = False
   , envInNote = False
+  , envMediaPaths = Set.empty
   , envChangesAuthor  = "unknown"
   , envChangesDate    = "1969-12-31T19:00:00Z"
   , envPrintWidth     = 1
@@ -114,13 +117,17 @@ defaultWriterEnv = WriterEnv
   }
 
 
+-- Relationship id, media path, MIME type and contents.
+type ImageData = (String, FilePath, Maybe MimeType, B.ByteString)
+
 data WriterState = WriterState{
          stFootnotes      :: [Element]
        , stComments       :: [([(Text, Text)], [Inline])]
        , stCommentClosed  :: M.Map Text Bool -- ^ map from ids to closed status
        , stSectionIds     :: Set.Set Text
        , stExternalLinks  :: M.Map Text Text
-       , stImages         :: M.Map FilePath (String, String, Maybe MimeType, B.ByteString)
+       , stImages         :: M.Map FilePath ImageData
+       , stFootnoteImages :: M.Map FilePath ImageData
        , stLists          :: !(Seq.Seq ListMarker)
        , stExampleId      :: !(Maybe Int)
        , stInsId          :: Int
@@ -151,6 +158,7 @@ defaultWriterState = WriterState{
       , stSectionIds     = Set.empty
       , stExternalLinks  = M.empty
       , stImages         = M.empty
+      , stFootnoteImages = M.empty
       , stLists          = Seq.singleton NoMarker
       , stExampleId      = Nothing
       , stInsId          = 1

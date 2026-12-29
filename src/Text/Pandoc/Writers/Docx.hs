@@ -31,7 +31,6 @@ import Control.Monad (MonadPlus(mplus), foldM)
 import Control.Monad.Except (throwError)
 import Control.Monad.Reader ( ReaderT(runReaderT) )
 import Control.Monad.State.Strict ( StateT(runStateT) )
-import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy as BL
 import Data.Containers.ListUtils (nubOrd)
 import Data.Char (isSpace)
@@ -54,7 +53,7 @@ import qualified Text.Pandoc.UTF8 as UTF8
 import Text.Pandoc.Definition
 import Text.Pandoc.Error
 import Text.Pandoc.Highlighting (defaultStyle)
-import Text.Pandoc.MIME (MimeType, getMimeTypeDef)
+import Text.Pandoc.MIME (getMimeTypeDef)
 import Text.Pandoc.Options
 import Text.Pandoc.Writers.Docx.StyleMap
 import Text.Pandoc.Writers.Docx.Types
@@ -108,6 +107,10 @@ writeDocx opts doc = do
         , envChangesAuthor = fromMaybe "unknown" username
         , envChangesDate   = T.pack $ formatTime defaultTimeLocale "%FT%XZ" utctime
         , envPrintWidth = maybe 420 (`quot` 20) pgContentWidth
+        , envMediaPaths = Set.fromList
+            [ path | e <- zEntries refArchive
+                   , let path = eRelativePath e
+                   , "word/media/" `isPrefixOf` path ]
         }
 
   -- Phase 5: Relationship extraction
@@ -134,7 +137,8 @@ writeDocx opts doc = do
                                         doc')
                           env{ envSectPr = Just sectpr })
                          initialSt
-  let imgs = M.elems $ stImages st
+  -- Each part needs its own relationships, but media files are shared.
+  let imgs = M.elems $ M.union (stImages st) (stFootnoteImages st)
 
   -- Phase 7: XML document construction
   -- We create [Content_Types].xml and word/_rels/document.xml.rels
@@ -143,11 +147,14 @@ writeDocx opts doc = do
   -- e.g. deleting the reference to footnotes.xml or removing default entries
   -- for image content types.
   let contentTypesEntry = mkContentTypesEntry epochtime imgs headers footers refArchive
-  let relEntry = mkDocumentRelsEntry epochtime baserels imgs (stExternalLinks st)
+  let relEntry = mkRelsEntry "word/_rels/document.xml.rels" epochtime
+                   baserels (M.elems $ stImages st) (stExternalLinks st)
   let contentEntry = toEntry "word/document.xml" epochtime
                        (BL.fromStrict $ UTF8.fromText contents)
   let footnotesEntry = mkFootnotesEntry epochtime footnotes
-  let footnoteRelEntry = mkFootnoteRelsEntry epochtime (stExternalLinks st)
+  let footnoteRelEntry =
+        mkRelsEntry "word/_rels/footnotes.xml.rels" epochtime
+          [] (M.elems $ stFootnoteImages st) (stExternalLinks st)
   let commentsEntry = mkCommentsEntry epochtime comments
   let styleEntry = mkStylesEntry epochtime styledoc styleMaps st opts
   numEntry <- mkNumberingEntry refArchive distArchive epochtime (toList (stLists st))
@@ -622,20 +629,6 @@ mkFootnotesEntry epochtime footnotes =
   let notes = mknode "w:footnotes" stdAttributes footnotes
   in toEntry "word/footnotes.xml" epochtime $ renderXml notes
 
--- | Create footnote relationships entry
-mkFootnoteRelsEntry :: Integer -> M.Map Text Text -> Entry
-mkFootnoteRelsEntry epochtime externalLinks =
-  let linkrels = map toLinkRel $ M.toList externalLinks
-      toLinkRel (src, ident) = mknode "Relationship"
-        [("Type","http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink")
-        ,("Id",ident)
-        ,("Target",src)
-        ,("TargetMode","External")] ()
-  in toEntry "word/_rels/footnotes.xml.rels" epochtime
-       $ renderXml $ mknode "Relationships"
-           [("xmlns","http://schemas.openxmlformats.org/package/2006/relationships")]
-           linkrels
-
 -- | Create comments XML entry
 mkCommentsEntry :: Integer -> [Element] -> Entry
 mkCommentsEntry epochtime comments =
@@ -665,7 +658,7 @@ mkPackageRelsEntry epochtime =
 
 -- | Create content types manifest entry
 mkContentTypesEntry :: Integer
-                    -> [(String, String, Maybe MimeType, B.ByteString)]  -- imgs
+                    -> [ImageData]
                     -> [Element]  -- headers
                     -> [Element]  -- footers
                     -> Archive    -- refArchive
@@ -728,13 +721,10 @@ mkContentTypesEntry epochtime imgs headers footers refArchive =
         $ defaultnodes ++ overrides
   in toEntry "[Content_Types].xml" epochtime $ renderXml contentTypesDoc
 
--- | Create document relationships entry
-mkDocumentRelsEntry :: Integer
-                    -> [Element]  -- baserels
-                    -> [(String, String, Maybe MimeType, B.ByteString)]  -- imgs
-                    -> M.Map Text Text  -- externalLinks
-                    -> Entry
-mkDocumentRelsEntry epochtime baserels imgs externalLinks =
+-- | Create relationships for the document or footnotes.
+mkRelsEntry :: FilePath -> Integer -> [Element] -> [ImageData]
+            -> M.Map Text Text -> Entry
+mkRelsEntry relsPath epochtime baserels imgs externalLinks =
   let toImgRel (ident, path, _, _) = mknode "Relationship"
         [("Type","http://schemas.openxmlformats.org/officeDocument/2006/relationships/image")
         ,("Id",T.pack ident)
@@ -749,7 +739,7 @@ mkDocumentRelsEntry epochtime baserels imgs externalLinks =
       reldoc = mknode "Relationships"
         [("xmlns","http://schemas.openxmlformats.org/package/2006/relationships")]
         $ baserels ++ imgrels ++ linkrels
-  in toEntry "word/_rels/document.xml.rels" epochtime $ renderXml reldoc
+  in toEntry relsPath epochtime $ renderXml reldoc
 
 -- | Create styles entry with dynamic additions
 mkStylesEntry :: Integer -> Element -> StyleMaps -> WriterState -> WriterOptions -> Entry
