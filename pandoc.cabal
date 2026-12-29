@@ -236,6 +236,7 @@ extra-source-files:
                  test/command/11988.docx
                  test/command/9222.docx
                  test/command/9183.docx
+                 test/command/12312-docx-table-grid-too-narrow.docx
                  test/command/11942.js
                  test/command/biblio.bib
                  test/command/averroes.bib

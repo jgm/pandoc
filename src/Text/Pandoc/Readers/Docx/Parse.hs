@@ -1032,12 +1032,16 @@ elemToBodyPart ns element
     grid'' <- grid'
     tblLook <- tblLook'
     rows <- mapElemsD ns (elemToRow ns) (elChildren element)
-    let grid = if null grid''
-                  then let numcols = case rowsToRowspans rows of
-                                       (cs@(_:_):_) -> sum (map fst cs)
-                                       _ -> 0
-                       in replicate numcols 0.0
-                  else grid''
+    -- The grid determines the number of columns. But it may be missing, or
+    -- too narrow for some row, and any cells beyond the grid would be
+    -- dropped (#12312). In that case size the table to its widest row and
+    -- leave the widths unspecified, as we do for gridCols without a width.
+    let numcols = maximum $ 0 :
+                    [ sum [ fromIntegral sp | Cell _ sp _ _ <- cells ]
+                    | Row _ cells <- rows ]
+        grid = if length grid'' >= numcols
+                  then grid''
+                  else replicate numcols 0.0
     return $ Tbl mbstyle (caption <> description) grid tblLook rows
 elemToBodyPart _ _ = throwError WrongElem
 
