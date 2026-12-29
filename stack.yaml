@@ -38,7 +38,7 @@ extra-deps:
 - git: https://github.com/jgm/citeproc.git
   commit: 32ef32e9339e66939750d8dc1ef12cdde979f3f8
 - git: https://github.com/jgm/texmath.git
-  commit: 30a54f0f935f932de9eec84eaa683fa2062b5811
+  commit: 688e3486eb0533eef82727a1b3c5ba1db93117f1
 - doctemplates-0.12
 - doclayout-0.6.1
 - git: https://github.com/jgm/commonmark-hs.git
