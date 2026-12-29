@@ -71,6 +71,7 @@ import Text.Pandoc.Writers.LaTeX.Util (stringToLaTeX, StringContext(..),
                                        wrapDiv, hypertarget, labelFor,
                                        getListingsLanguage, mbBraced)
 import Text.Pandoc.Writers.Shared
+import Text.Pandoc.Writers.Markdown (writePlain)
 import qualified Data.Attoparsec.Text as A
 import qualified Text.Pandoc.UTF8 as UTF8
 import qualified Text.Pandoc.Writers.AnnotatedTable as Ann
@@ -181,19 +182,10 @@ pandocToLaTeX options (Pandoc meta blocks) = do
   main <- blockListToLaTeX blocks'''
   biblioTitle <- inlineListToLaTeX lastHeader
   st <- get
-  -- Put braces around metadata that contains a comma, because xmp metadata
-  -- split into a list on commas:
-  let maybeBraced s = -- put braces around a name if it contains a comma
-        if T.any (== ',') s
-           then "{" <> s <> "}"
-           else s
-  titleMeta <- maybeBraced <$>
-                stringToLaTeX TextString (stringifyInlines $ docTitle meta)
-  subtitleMeta <- maybeBraced <$> stringToLaTeX TextString
-                    (stringifyInlines $ lookupMetaInlines "subtitle" meta)
-  authorsMeta <- mapM
-    (fmap maybeBraced . stringToLaTeX TextString . stringifyInlines) $
-    docAuthors meta
+  titleMeta <- maybeBraced <$> inlinesToPlain (docTitle meta)
+  subtitleMeta <- maybeBraced <$>
+                    inlinesToPlain (lookupMetaInlines "subtitle" meta)
+  authorsMeta <- mapM (fmap maybeBraced . inlinesToPlain) (docAuthors meta)
   -- The trailer ID is as hash used to identify the PDF. Taking control of its
   -- value is important when aiming for reproducible PDF generation. Setting
   -- `SOURCE_DATE_EPOCH` is the traditional method used to control
@@ -336,6 +328,24 @@ pandocToLaTeX options (Pandoc meta blocks) = do
            ((render Nothing <$> getField "dir" context) ==
                Just ("rtl" :: Text)) context
   return $ renderWithTemplate options context' main
+
+inlinesToPlain :: PandocMonad m => [Inline] -> LW m Text
+inlinesToPlain ils = essentialTeXEscapes . T.strip <$>
+  writePlain def{ writerWrapText = WrapNone } (Pandoc nullMeta [Plain ils])
+ where
+   essentialTeXEscapes =
+     T.replace "{" "\\{" .
+     T.replace "}" "\\}" .
+     T.replace "\\" "\\\\"
+
+-- Put braces around metadata that contains a comma, because xmp metadata
+-- split into a list on commas:
+maybeBraced :: Text -> Text
+maybeBraced s =
+  if T.any (== ',') s
+     then "{" <> s <> "}"
+     else s
+
 
 toSlides :: PandocMonad m => [Block] -> LW m [Block]
 toSlides bs = do
@@ -808,7 +818,7 @@ sectionHeader classes ident level lst = do
   let unnumbered = "unnumbered" `elem` classes
   let unlisted = "unlisted" `elem` classes
   txt <- inlineListToLaTeX lst
-  plain <- stringToLaTeX TextString $ stringifyInlines lst
+  plain <- inlinesToPlain (walk deNote lst)
   let removeInvalidInline (Note _)             = []
       removeInvalidInline (Span (id', _, _) _) | not (T.null id') = []
       removeInvalidInline Image{}            = []
