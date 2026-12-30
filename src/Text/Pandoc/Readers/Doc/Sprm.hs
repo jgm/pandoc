@@ -26,6 +26,7 @@ module Text.Pandoc.Readers.Doc.Sprm
   , word1Chpx
   , anldSprm
   , nLvlAnmSprm
+  , runningHeadSprm
   , sprmSgc
   , sprmOperandInt
   ) where
@@ -222,6 +223,11 @@ translate version op arg
 anldSprm, nLvlAnmSprm :: Word16
 anldSprm = 0xFF0C
 nLvlAnmSprm = 0xFF0D
+
+-- | Pseudo-sprm for a paragraph that is a header or footer in Word for
+-- DOS, where these are part of the main text.
+runningHeadSprm :: Word16
+runningHeadSprm = 0xFF0E
 
 -- | Translate a Word 1.x/2.0 CHPX, a prefix of a CHP structure, into
 -- Word 97 sprms.  The flags are relative to the style (like toggle

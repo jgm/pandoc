@@ -40,7 +40,8 @@ testCompareWithOpts opts testName docFP nativeFP =
   (do nf <- UTF8.toText <$> BS.readFile nativeFP
       runIOorExplode (readNative def nf))
   (do df <- B.readFile docFP
-      runIOorExplode (readDoc opts df))
+      -- (a Word for DOS file gives a warning if its style sheet is missing)
+      runIOorExplode (P.setVerbosity ERROR >> readDoc opts df))
   (nativeDiff nativeFP)
   (\a -> runIOorExplode (writeNative def{ writerTemplate = Just mempty} a)
             >>= BS.writeFile nativeFP . UTF8.fromText)
@@ -95,6 +96,43 @@ tests =
         "doc/word1.doc" "doc/word1.native"
     , testCompare "Word 95, autonumbered lists"
         "doc/word95-lists.doc" "doc/word95-lists.native"
+    , testCompare "Word for DOS" "doc/dos-recipes.doc" "doc/dos-recipes.native"
+    , testCompareWithOpts
+        defopts{ readerExtensions = enableExtension Ext_styles
+                                      (readerExtensions defopts)
+               , readerTrackChanges = AllChanges }
+        "Word for DOS, formatting, notes, styles"
+        "doc/dos-formatting.doc" "doc/dos-formatting.native"
+    , goldenTest "Word for DOS with style sheet"
+        (UTF8.toText <$> BS.readFile "doc/dos-formatting-sty.native" >>=
+           runIOorExplode . readNative def)
+        (B.readFile "doc/dos-formatting.doc" >>= \input ->
+           runIOorExplode (P.setResourcePath ["doc"] >> readDoc defopts input))
+        (nativeDiff "doc/dos-formatting-sty.native")
+        (\a -> runIOorExplode (writeNative def{ writerTemplate = Just mempty} a)
+                 >>= BS.writeFile "doc/dos-formatting-sty.native" .
+                       UTF8.fromText)
+    , testCase "Word for DOS, warning if a style sheet is needed but missing" $ do
+        let getWarnings path fp = do
+              input <- B.readFile fp
+              runIOorExplode $ do
+                P.setVerbosity ERROR
+                P.setResourcePath [path]
+                _ <- readDoc defopts input
+                P.getLog
+        missing <- getWarnings "." "doc/dos-formatting.doc"
+        [ f | CouldNotFetchResource f _ <- missing ] @?= ["DOSFMT.STY"]
+        found <- getWarnings "doc" "doc/dos-formatting.doc"
+        found @?= []
+        notNeeded <- getWarnings "." "doc/dos-recipes.doc"
+        notNeeded @?= []
+    , testCase "Word for DOS summary information" $ do
+        input <- B.readFile "doc/dos-formatting.doc"
+        Pandoc meta _ <- runIOorExplode $
+                           P.setVerbosity ERROR >> readDoc defopts input
+        (docTitle meta, docAuthors meta) @?=
+          ( [Str "Word", Space, Str "for", Space, Str "DOS", Space, Str "test"]
+          , [[Str "A.", Space, Str "N.", Space, Str "Author"]] )
     , testCase "pictures are added to the media bag" $ do
         input <- B.readFile "doc/images.doc"
         jpeg <- BS.readFile "lalune.jpg"
@@ -118,9 +156,23 @@ tests =
         (B.take 512 <$> B.readFile "doc/all.doc")
     ]
   , testGroup "old formats"
-    [ testOldFormat "Word for DOS" "Word for DOS" $
+    [ testOldFormat "Word for DOS style sheet" "style sheet" $
+        setByte 2 2 <$> B.readFile "doc/dos-recipes.doc"
+    , testOldFormat "Word for DOS, autosaved" "autosaved" $
+        setByte 0x75 2 <$> B.readFile "doc/dos-recipes.doc"
+    , testParseError "Word for DOS, header only" $
         return (B.pack [0x31, 0xBE, 0, 0, 0, 0xAB] <> B.replicate 512 0)
-    , testOldFormat "Word for Macintosh" "Word for Macintosh" $
+    , testOldFormat "Windows Write" "Windows Write" $
+        -- like Word for DOS, but with a nonzero page count at offset 96
+        return (setByte 96 5
+                 (B.pack [0x31, 0xBE, 0, 0, 0, 0xAB] <> B.replicate 512 0))
+    , testOldFormat "Windows Write with OLE objects" "Windows Write" $
+        return (B.pack [0x32, 0xBE, 0, 0, 0, 0xAB] <> B.replicate 512 0)
+    , testOldFormat "Word for Macintosh 1" "Word for Macintosh" $
+        return (B.pack [0xFE, 0x32, 0, 0] <> B.replicate 512 0)
+    , testOldFormat "Word for Macintosh 3" "Word for Macintosh" $
+        return (B.pack [0xFE, 0x34, 0, 0] <> B.replicate 512 0)
+    , testOldFormat "Word for Macintosh 4" "Word for Macintosh" $
         return (B.pack [0xFE, 0x37, 0, 0x1C] <> B.replicate 512 0)
     ]
   , testGroup "robustness"
@@ -162,12 +214,13 @@ testFiles :: [FilePath]
 testFiles = [ "doc/" ++ f ++ ".doc"
             | f <- ["all", "lists", "tables", "notes", "changes", "fields",
                     "images", "float", "textbox", "symbols", "word1",
-                    "word95-lists"] ]
+                    "word95-lists", "dos-recipes", "dos-formatting"] ]
 
 -- | Reading must give a document or a parse error, never an exception.
 checkTotal :: FilePath -> B.ByteString -> IO ()
 checkTotal fp input = do
-  res <- runIO (readDoc defopts{ readerTrackChanges = AllChanges } input)
+  res <- runIO (P.setVerbosity ERROR >>
+                readDoc defopts{ readerTrackChanges = AllChanges } input)
   case res of
     Left (PandocParseError _) -> return ()
     Left e -> assertFailure $ fp ++ ": " ++ show e

@@ -1,0 +1,269 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList
+          [ ( "author"
+            , MetaInlines
+                [ Str "A." , Space , Str "N." , Space , Str "Author" ]
+            )
+          , ( "title"
+            , MetaInlines
+                [ Str "Word"
+                , Space
+                , Str "for"
+                , Space
+                , Str "DOS"
+                , Space
+                , Str "test"
+                ]
+            )
+          ]
+    }
+  [ Header
+      1
+      ( "first-heading" , [] , [] )
+      [ Strong [ Str "First" , Space , Str "heading" ] ]
+  , Div
+      ( "" , [] , [ ( "custom-style" , "Normal" ) ] )
+      [ Para
+          [ Str "Text"
+          , Space
+          , Str "with"
+          , Space
+          , Strong [ Str "bold" ]
+          , Str ","
+          , Space
+          , Emph [ Str "italic" ]
+          , Str ","
+          , Space
+          , Emph [ Strong [ Str "bold" , Space , Str "italic" ] ]
+          , Str ","
+          , Space
+          , Underline [ Str "underlined" ]
+          , Str ","
+          , Space
+          , Underline [ Str "double" , Space , Str "underlined" ]
+          , Str ","
+          , Space
+          , Strikeout [ Str "struck" , Space , Str "out" ]
+          , Str ","
+          , Space
+          , SmallCaps [ Str "Small" , Space , Str "Capitals" ]
+          , Str ","
+          , Space
+          , Str "capitals,"
+          , Space
+          , Str "H"
+          , Subscript [ Str "2" ]
+          , Str "O,"
+          , Space
+          , Str "x"
+          , Superscript [ Str "2" ]
+          , Str ","
+          , Space
+          , Span
+              ( "" , [ "insertion" ] , [ ( "author" , "" ) ] )
+              [ Str "inserted" ]
+          , Str ","
+          , Space
+          , Str "and"
+          , Space
+          , Span
+              ( "" , [] , [ ( "custom-style" , "Character Style 1" ) ] )
+              [ Str "styled" ]
+          , Space
+          , Str "words."
+          ]
+      ]
+  , Header
+      2
+      ( "second-heading" , [] , [] )
+      [ Str "Second" , Space , Str "heading" ]
+  , Div
+      ( "" , [] , [ ( "custom-style" , "Normal" ) ] )
+      [ Para
+          [ Str "A"
+          , Space
+          , Str "note"
+          , Note
+              [ Div
+                  ( "" , [] , [ ( "custom-style" , "footnote text" ) ] )
+                  [ Para
+                      [ Str "The"
+                      , Space
+                      , Emph [ Str "first" ]
+                      , Space
+                      , Str "note."
+                      ]
+                  ]
+              ]
+          , Space
+          , Str "and"
+          , Space
+          , Str "an"
+          , Space
+          , Str "annotation"
+          , Span
+              ( ""
+              , [ "comment-start" ]
+              , [ ( "comment-id" , "0" ) , ( "author" , "" ) ]
+              )
+              [ Str "An" , Space , Str "annotation." ]
+          , Span
+              ( "" , [ "comment-end" ] , [ ( "comment-id" , "0" ) ] ) []
+          , Str "."
+          , Space
+          , Str "Another"
+          , Space
+          , Str "note"
+          , Note
+              [ Div
+                  ( "" , [] , [ ( "custom-style" , "footnote text" ) ] )
+                  [ Para
+                      [ Str "The"
+                      , Space
+                      , Str "second"
+                      , Space
+                      , Str "note."
+                      ]
+                  ]
+              , Div
+                  ( "" , [] , [ ( "custom-style" , "Normal" ) ] )
+                  [ Para
+                      [ Str "It"
+                      , Space
+                      , Str "has"
+                      , Space
+                      , Str "two"
+                      , Space
+                      , Str "paragraphs,"
+                      , Space
+                      , Str "and"
+                      , Space
+                      , Str "the"
+                      , Space
+                      , Str "last"
+                      , Space
+                      , Str "has"
+                      , Space
+                      , Str "no"
+                      , Space
+                      , Str "mark"
+                      ]
+                  ]
+              ]
+          , Str "."
+          ]
+      ]
+  , Div
+      ( "" , [] , [ ( "custom-style" , "Normal" ) ] )
+      [ Para
+          [ Str "Caf\233,"
+          , Space
+          , Str "\216re,"
+          , Space
+          , Str "na\239ve;"
+          , Space
+          , Str "no\160break;"
+          , Space
+          , Str "opt\173ional"
+          , Space
+          , Str "hyphen;"
+          , Space
+          , Str "dash\8212dash;"
+          , Space
+          , Str "line"
+          , LineBreak
+          , Str "break;"
+          , Space
+          , Str "tab"
+          , Space
+          , Str "stop."
+          ]
+      ]
+  , Div
+      ( "" , [] , [ ( "custom-style" , "Normal" ) ] )
+      [ Para [ Str "Centered" ] ]
+  , Div
+      ( "" , [] , [ ( "custom-style" , "Normal" ) ] )
+      [ BlockQuote
+          [ Para
+              [ Str "An"
+              , Space
+              , Str "indented"
+              , Space
+              , Str "quotation."
+              ]
+          ]
+      ]
+  , Div
+      ( "" , [] , [ ( "custom-style" , "Normal" ) ] )
+      [ Para
+          [ Str "A"
+          , Space
+          , Str "hanging"
+          , Space
+          , Str "indent,"
+          , Space
+          , Str "which"
+          , Space
+          , Str "is"
+          , Space
+          , Str "not"
+          , Space
+          , Str "a"
+          , Space
+          , Str "quotation."
+          ]
+      ]
+  , Div
+      ( "" , [] , [ ( "custom-style" , "Paragraph Style 32" ) ] )
+      [ Para
+          [ Str "A"
+          , Space
+          , Str "paragraph"
+          , Space
+          , Str "with"
+          , Space
+          , Str "a"
+          , Space
+          , Str "user-defined"
+          , Space
+          , Str "style,"
+          , Space
+          , Str "which"
+          , Space
+          , Str "is"
+          , Space
+          , Str "indented."
+          ]
+      ]
+  , Div
+      ( "" , [] , [ ( "custom-style" , "Paragraph Style 32" ) ] )
+      [ Para
+          [ Str "The"
+          , Space
+          , Str "same"
+          , Space
+          , Str "style,"
+          , Space
+          , Str "but"
+          , Space
+          , Str "modified"
+          , Space
+          , Str "to"
+          , Space
+          , Str "be"
+          , Space
+          , Str "flush"
+          , Space
+          , Str "right"
+          , Space
+          , Str "and"
+          , Space
+          , Str "not"
+          , Space
+          , Str "indented."
+          ]
+      ]
+  ]

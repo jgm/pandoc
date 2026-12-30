@@ -13,7 +13,9 @@ character positions (CPs) to text in the @WordDocument@ stream.
 -}
 module Text.Pandoc.Readers.Doc.Pieces
   ( Piece(..)
+  , Charset(..)
   , Clx(..)
+  , decodeDos
   , readClx
   , readPieces
   , cpText
@@ -41,10 +43,16 @@ data Piece = Piece
   , pcFc         :: Int     -- ^ byte offset of the text in WordDocument
   , pcCompressed :: Bool
   , pcPrm        :: Word16
-  , pcAnsi       :: Bool    -- ^ 8-bit text in Windows-1252 (Word 6 and
-                            -- earlier); otherwise compressed text uses
-                            -- the [MS-DOC] FcCompressed mapping
+  , pcCharset    :: Charset -- ^ used if the piece is compressed
   } deriving (Show, Eq)
+
+-- | The character set of 8-bit text.
+data Charset
+  = FcCompressed     -- ^ the [MS-DOC] FcCompressed mapping (Word 97)
+  | Cp1252           -- ^ Windows-1252 (Word 6 and earlier)
+  | DosCodePage Int  -- ^ a DOS code page, with the special characters of
+                     -- Word for DOS (see 'decodeDos')
+  deriving (Show, Eq)
 
 data Clx = Clx
   { clxGrpprls :: [B.ByteString]  -- ^ from the Prc records, for Prm1
@@ -66,7 +74,7 @@ readPieces fib table
                             , pcFc = fibFcMin fib
                             , pcCompressed = True
                             , pcPrm = 0
-                            , pcAnsi = True } ] }
+                            , pcCharset = Cp1252 } ] }
 
 -- | Parse a Clx from the table stream at the given offset and size: any
 -- number of Prc records (0x01, a 2-byte size, a grpprl), then a Pcdt
@@ -111,15 +119,15 @@ plcPcd version lcbPlc = do
                             , pcFc = if compressed then fc `div` 2 else fc
                             , pcCompressed = compressed
                             , pcPrm = prm
-                            , pcAnsi = False }
+                            , pcCharset = FcCompressed }
               -- before Word 97, the FC is a plain byte offset of 8-bit text
               else Piece { pcCpStart = cp0
                          , pcCpEnd = max cp0 cp1
                          , pcFc = fromIntegral fcc
                          , pcCompressed = True
                          , pcPrm = prm
-                         , pcAnsi = True }
-         | ((cp0, cp1), (fcc, prm)) <- zip (zip cps (drop 1 cps)) pcds ]
+                         , pcCharset = Cp1252 }
+         |((cp0, cp1), (fcc, prm)) <- zip (zip cps (drop 1 cps)) pcds ]
 
 -- | Text of the CP range @[start, end)@.  Parts of the range not covered
 -- by any piece, or lying outside the stream, are omitted.
@@ -132,12 +140,16 @@ cpText wordDoc pieces (start, end) =
 pieceText :: B.ByteString -> Piece -> Int -> Int -> Text
 pieceText wordDoc p s e
   | pcCompressed p =
-      T.pack . map (if pcAnsi p then decodeCp1252 else decodeCompressed)
-             . B.unpack $
+      T.pack . map decode . B.unpack $
         B.take (e - s) (B.drop (pieceFc p s) wordDoc)
   | otherwise =
       decodeUtf16LEWith lenientDecode $
         B.take (2 * (e - s)) (B.drop (pieceFc p s) wordDoc)
+  where
+    decode = case pcCharset p of
+               FcCompressed   -> decodeCompressed
+               Cp1252         -> decodeCp1252
+               DosCodePage cp -> decodeDos cp
 
 -- | The FC (byte offset in WordDocument) of a CP within a piece.
 pieceFc :: Piece -> Int -> Int
@@ -188,3 +200,35 @@ decodeCp1252 w = case w of
   0x8E -> '\x017D'
   0x9E -> '\x017E'
   _    -> decodeCompressed w
+
+-- | Decode a byte of Word for DOS text in the given code page.  (Only 437
+-- and 850 are supported; others are treated as 437.)  Control characters
+-- are mapped to those with the same meaning in later versions, or to a
+-- null, which is ignored, so that each byte gives one character.
+decodeDos :: Int -> Word8 -> Char
+decodeDos codePage w
+  | w >= 0x80 = T.index (if codePage == 850 then cp850 else cp437)
+                        (fromIntegral w - 0x80)
+  | w >= 0x20 = chr (fromIntegral w)
+  | otherwise = case w of
+      0x04 -> '\x02'    -- annotation reference
+      0x05 -> '\x02'    -- footnote reference
+      0x09 -> '\t'
+      0x0A -> '\r'      -- paragraph end; a preceding 0x0D is ignored
+      0x0B -> '\x0B'    -- line break
+      0x0C -> '\x0C'    -- section or page break
+      0x0E -> '\x0E'    -- column break
+      0x0F -> '\x2014'  -- em dash
+      0x1F -> '\x1F'    -- optional hyphen
+      _    -> '\0'      -- page number, date, time, sequence marks
+
+-- | The upper halves of code pages 437 and 850.
+cp437, cp850 :: Text
+cp437 =
+  "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»\
+  \░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀\
+  \αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\x00A0"
+cp850 =
+  "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»\
+  \░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀\
+  \ÓßÔÒõÕµþÞÚÛÙýÝ¯´\x00AD±‗¾¶§÷¸°¨·¹³²■\x00A0"

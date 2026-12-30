@@ -26,7 +26,7 @@ module Text.Pandoc.Readers.Doc.Props
   , defaultParaProps
   , applyPapx
   , Style(..)
-  , Stylesheet
+  , Stylesheet(..)
   , readStylesheet
   , lookupStyle
   , styleChain
@@ -148,6 +148,7 @@ data ParaProps = ParaProps
   , ppNLvlAnm     :: !Int
     -- ^ Word 6 autonumbering level (sprmPNLvlAnm): 0 none, 1-9 outline
     -- levels, 10 numbered, 11 bulleted
+  , ppRunningHead :: !Bool     -- ^ Word for DOS header or footer
   } deriving (Show, Eq)
 
 defaultParaProps :: ParaProps
@@ -155,7 +156,8 @@ defaultParaProps = ParaProps
   { ppIstd = 0, ppJc = 0, ppInTable = False, ppTtp = False, ppItap = 0
   , ppInnerCell = False, ppInnerTtp = False, ppIlvl = 0, ppIlfo = 0
   , ppOutLvl = 9, ppTableHeader = False, ppDxaLeft = Nothing
-  , ppDxaLeft1 = Nothing, ppAnld = Nothing, ppNLvlAnm = 0 }
+  , ppDxaLeft1 = Nothing, ppAnld = Nothing, ppNLvlAnm = 0
+  , ppRunningHead = False }
 
 applyPapx :: ParaProps -> [Sprm] -> ParaProps
 applyPapx = L.foldl' step
@@ -179,6 +181,7 @@ applyPapx = L.foldl' step
       0x8411 -> pp { ppDxaLeft1 = Just (signed16 s) }
       op | op == anldSprm -> pp { ppAnld = Just (sprmOperand s) }
          | op == nLvlAnmSprm -> pp { ppNLvlAnm = sprmOperandInt s }
+         | op == runningHeadSprm -> pp { ppRunningHead = sprmOperandInt s /= 0 }
       _ -> pp
     signed16 s = let n = sprmOperandInt s `mod` 0x10000
                  in if n >= 0x8000 then n - 0x10000 else n

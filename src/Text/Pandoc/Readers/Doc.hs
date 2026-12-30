@@ -17,7 +17,8 @@ instead of list tables; and, with less formatting, Word for Windows 1.x
 and 2.0, which are not compound files and whose stylesheets (including
 character formatting from styles) are not read.  Their structures are
 normalized to the Word 97 ones as they are read ("Text.Pandoc.Readers.Doc.Fib",
-"Text.Pandoc.Readers.Doc.Sprm").
+"Text.Pandoc.Readers.Doc.Sprm").  Word for DOS files, which have a
+different structure, are read by "Text.Pandoc.Readers.Doc.Dos".
 
 The file is converted to the intermediate representation used by the
 docx reader ("Text.Pandoc.Readers.Docx.Parse"), which is then converted
@@ -27,14 +28,14 @@ handled the same way.
 module Text.Pandoc.Readers.Doc ( readDoc ) where
 
 import Control.Applicative ((<|>))
-import Control.Monad (guard, replicateM, when)
+import Control.Monad (filterM, guard, replicateM, when)
 import Control.Monad.Except (throwError)
 import Crypto.Hash (SHA1 (..), hashWith)
 import Data.Binary.Get
 import Data.Bits (shiftR, testBit, (.&.))
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy as BL
-import Data.Char (chr, isDigit, ord)
+import Data.Char (chr, isDigit, ord, toLower, toUpper)
 import qualified Data.IntMap.Strict as IM
 import qualified Data.IntSet as IS
 import qualified Data.List as L
@@ -46,12 +47,18 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Text.Encoding (decodeLatin1, decodeUtf16LEWith)
 import Data.Text.Encoding.Error (lenientDecode)
-import Text.Pandoc.Class.PandocMonad (PandocMonad)
+import System.FilePath (hasExtension, takeDirectory, (</>))
+import Text.Pandoc.Builder (setMeta, text)
+import Text.Pandoc.Class.PandocMonad (PandocMonad (fileExists, readFileStrict),
+                                      getInputFiles, getResourcePath, report)
 import Text.Pandoc.Definition (Pandoc (..))
 import Text.Pandoc.Error (PandocError (..))
+import Text.Pandoc.Logging (LogMessage (CouldNotFetchResource,
+                                        UnsupportedCodePage))
 import Text.Pandoc.Options (ReaderOptions)
 import Text.Pandoc.Readers.Doc.Bytes
 import Text.Pandoc.Readers.Doc.CFB
+import Text.Pandoc.Readers.Doc.Dos
 import Text.Pandoc.Readers.Doc.Fib
 import Text.Pandoc.Readers.Doc.Fkp
 import Text.Pandoc.Readers.Doc.Lists
@@ -66,13 +73,51 @@ import Text.Pandoc.Readers.Docx.Parse.Styles
 
 -- | Read a legacy Word (@.doc@) file into a 'Pandoc' document.
 readDoc :: PandocMonad m => ReaderOptions -> BL.ByteString -> m Pandoc
-readDoc opts bs =
-  case parseDoc (BL.toStrict bs) of
-    Left err  -> throwError $ PandocParseError $ "doc: " <> err
-    Right parts -> do
-      (meta, blks) <- docxToOutput opts
-                        (Docx (Document mempty (Body parts)))
-      return $ Pandoc meta blks
+readDoc opts bs
+  | isDosWord strict = do
+      dos <- orThrow (readDosDoc strict) >>= addStyleSheet
+      when (dosCodePage dos `notElem` [0, 437, 850]) $
+        report $ UnsupportedCodePage (dosCodePage dos)
+      let addField _ "" = id
+          addField name val = setMeta name (text val)
+      addField "title" (dosTitle dos) . addField "author" (dosAuthor dos)
+        <$> toPandoc (rangeToBodyParts (dosEnv dos) (0, dosCcpText dos))
+  | otherwise = orThrow (parseDoc strict) >>= toPandoc
+  where
+    strict = BL.toStrict bs
+    orThrow = either (throwError . PandocParseError . ("doc: " <>)) return
+    toPandoc parts = uncurry Pandoc <$>
+      docxToOutput opts (Docx (Document mempty (Body parts)))
+
+-- | Add the styles from a Word for DOS document's style sheet, if it is in
+-- the directory of an input file or in the resource path.  The document
+-- gives a path on the original computer, of which we only use the file
+-- name.  This may differ in case from the actual name, as DOS names are
+-- case-insensitive.
+addStyleSheet :: PandocMonad m => DosDoc -> m DosDoc
+addStyleSheet dos
+  | T.null (dosStyleSheet dos) = return dos
+  | otherwise = do
+      inputDirs <- map takeDirectory <$> getInputFiles
+      resourcePath <- getResourcePath
+      let name = T.unpack (dosStyleSheet dos)
+          file = if hasExtension name then name else name <> ".STY"
+          candidates = [ dir </> f | dir <- L.nub (inputDirs ++ resourcePath)
+                                   , f <- L.nub [ file, map toLower file
+                                                , map toUpper file ] ]
+      found <- filterM fileExists candidates
+      case found of
+        [] -> do
+          when (dosNeedsStyles dos) $
+            couldNotUse file "formatting from styles will be missing"
+          return dos
+        fp : _ -> do
+          contents <- readFileStrict fp
+          case readDosStyleSheet (dosCodePage dos) contents of
+            Right styles -> return dos{ dosStyles = styles }
+            Left err -> dos <$ couldNotUse fp err
+  where
+    couldNotUse fp = report . CouldNotFetchResource (T.pack fp)
 
 -- | Everything needed to interpret the main document text.
 data DocEnv = DocEnv
@@ -169,6 +214,34 @@ parseDoc strict = do
                        (readSttb table (fcLcb fib FcSttbfRMark)) }
       (comments, commentEvents) = readComments table fib
   return $ rangeToBodyParts env (0, fibCcpText fib)
+
+-- | The environment for a Word for DOS file.
+dosEnv :: DosDoc -> DocEnv
+dosEnv dos = DocEnv
+  { envWordDoc = dosWordDoc dos
+  , envVersion = WordDos
+  , envData = B.empty
+  , envDrawings = readDrawings B.empty B.empty (0, 0)
+  , envShapes = IM.empty
+  , envTextboxes = IM.empty
+  , envFonts = IM.empty
+  , envTextWidth = 9360
+  , envNested = False
+  , envClx = dosClx dos
+  , envStyles = dosStyles dos
+  , envChpx = dosChpx dos
+  , envPapx = dosPapx dos
+  , envLists = readLists B.empty (0, 0) (0, 0)
+  , envNotes = IM.fromList [ (dnRef n, (FootnoteKind, dnRange n))
+                           | n <- dosNotes dos, not (dnAnnotation n) ]
+    -- annotations become comments, without an author or range
+  , envEvents = IM.fromList [ (dnRef n, [TCommentStart i, TCommentEnd i])
+                            | (i, n) <- annotations ]
+  , envComments = IM.fromList [ (i, ("", Nothing, dnRange n))
+                              | (i, n) <- annotations ]
+  , envRMarkAuthors = [] }
+  where
+    annotations = zip [0 ..] (filter dnAnnotation (dosNotes dos))
 
 -- | Note references and the text ranges of the notes.  The text PLC has
 -- two more CPs than there are notes; CPs are relative to the start of the
@@ -361,17 +434,21 @@ rangeToBodyParts env range =
          $ parseFields
          $ tokenize env range
 
--- | Give a helpful error for files in unsupported older formats: Word for
--- DOS and Word for the Macintosh.
+-- | Give a helpful error for files in unsupported older formats: Windows
+-- Write and Word for the Macintosh (before version 6).
 checkOldFormats :: B.ByteString -> Either Text ()
 checkOldFormats bs =
   case B.unpack (B.take 2 bs) of
-    [0x31, 0xBE] -> unsupported "Word for DOS"
-    [0xFE, 0x37] -> unsupported "Word for Macintosh"
+    -- (Word for DOS has the same signature, but see 'isDosWord')
+    [0x31, 0xBE] -> unsupported "Windows Write"
+    [0x32, 0xBE] -> unsupported "Windows Write"        -- with OLE objects
+    [0xFE, 0x32] -> unsupported "Word for Macintosh"   -- version 1
+    [0xFE, 0x34] -> unsupported "Word for Macintosh"   -- version 3
+    [0xFE, 0x37] -> unsupported "Word for Macintosh"   -- versions 4 and 5
     _ -> Right ()
   where
     unsupported fmt = Left $ fmt <> " documents are not supported; " <>
-      "open the file in Word and save it as .docx"
+      "try opening the file in LibreOffice and saving it as .docx"
 
 -- | Is this a Word for Windows 1.x or 2.0 file?  (These are not compound
 -- files: the FIB is at the start of the file.)
@@ -585,6 +662,7 @@ paragraphToItem env lstate (Para nodes mbmark) =
          | depth > 1, ppInnerCell pp = CellEnd
          | otherwise = PlainItem
     body = case kind of
+      _ | ppRunningHead pp -> []
       RowEnd _ -> []   -- row marks have no content
       _ -> case splitAtTextboxes env nodes of
         -- no text boxes: one paragraph, even if empty
@@ -648,9 +726,15 @@ paragraphToItem env lstate (Para nodes mbmark) =
       (Nothing, Nothing) -> ""
     lvl = T.pack (show (maybe ilvl fst mbAnld))
     name = maybe "" stName (lookupStyle ss istd)
+    -- 'docxToOutput' makes block quotes of paragraphs that are indented
+    -- more than their style.  In Word for DOS, where most formatting comes
+    -- from styles, we count the style's indentation as the paragraph's.
+    (baseProps, adjustStyle)
+      | envVersion env == WordDos = (styleProps, \st -> st{ indent = Nothing })
+      | otherwise = (defaultParaProps, id)
     pPr = defaultParagraphStyle
-            { pStyle = maybe [] pure (parStyle ss istd)
-            , indentation = toIndentation (applyPapx defaultParaProps direct)
+            { pStyle = maybe [] (pure . adjustStyle) (parStyle ss istd)
+            , indentation = toIndentation (applyPapx baseProps direct)
             , justification = case ppJc pp of
                                 1 -> Just JustifyCenter
                                 2 -> Just JustifyRight

@@ -30,8 +30,9 @@ import Text.Pandoc.Readers.Doc.Bytes
 
 -- | The version of the file format.  'Word8' covers Word 97 and later,
 -- the format described by [MS-DOC]; the others are older formats, whose
--- FIBs are normalized here to the Word 97 layout.
-data WordVersion = Word1 | Word2 | Word6 | Word8
+-- FIBs are normalized here to the Word 97 layout, except that Word for DOS
+-- files have no FIB and are read by "Text.Pandoc.Readers.Doc.Dos".
+data WordVersion = WordDos | Word1 | Word2 | Word6 | Word8
   deriving (Show, Eq, Ord)
 
 data Fib = Fib

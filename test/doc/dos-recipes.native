@@ -1,0 +1,145 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList [ ( "title" , MetaInlines [ Str "Recipes" ] ) ]
+    }
+  [ Para [ Str "RECIPES" ]
+  , Para
+      [ Str "Salsa"
+      , Space
+      , Str "de"
+      , Space
+      , Str "Chile"
+      , Space
+      , Str "Rojo"
+      , Space
+      , Str "(6/21/91)"
+      , Space
+      , Str "--"
+      , Space
+      , Str "good"
+      , Space
+      , Str "for"
+      , Space
+      , Str "enchilada"
+      , Space
+      , Str "sauce"
+      ]
+  , Para
+      [ Str "Mix"
+      , Space
+      , Str "2-3"
+      , Space
+      , Str "teaspoons"
+      , Space
+      , Str "pequin"
+      , Space
+      , Str "(with"
+      , Space
+      , Str "or"
+      , Space
+      , Str "without"
+      , Space
+      , Str "seeds)"
+      , Space
+      , Str "with"
+      , Space
+      , Str "boiling"
+      , Space
+      , Str "water--let"
+      , Space
+      , Str "sit"
+      , Space
+      , Str "for"
+      , Space
+      , Str "45"
+      , Space
+      , Str "min.,"
+      , Space
+      , Str "then"
+      , Space
+      , Str "drain."
+      , Space
+      , Str "Mix"
+      , Space
+      , Str "pequin"
+      , Space
+      , Str "sludge"
+      , Space
+      , Str "with"
+      , Space
+      , Str "2"
+      , Space
+      , Str "15"
+      , Space
+      , Str "oz."
+      , Space
+      , Str "cans"
+      , Space
+      , Str "of"
+      , Space
+      , Str "tomato"
+      , Space
+      , Str "puree"
+      , Space
+      , Str "(or"
+      , Space
+      , Str "puree"
+      , Space
+      , Str "own"
+      , Space
+      , Str "tomatoes),"
+      , Space
+      , Str "1"
+      , Space
+      , Str "clove"
+      , Space
+      , Str "minced"
+      , Space
+      , Str "garlic,"
+      , Space
+      , Str "1/2"
+      , Space
+      , Str "teaspoon"
+      , Space
+      , Str "sugar,"
+      , Space
+      , Str "1/2"
+      , Space
+      , Str "teaspoon"
+      , Space
+      , Str "salt,"
+      , Space
+      , Str "1"
+      , Space
+      , Str "teaspoon"
+      , Space
+      , Str "cooking"
+      , Space
+      , Str "oil,"
+      , Space
+      , Str "1"
+      , Space
+      , Str "med."
+      , Space
+      , Str "onion"
+      , Space
+      , Str "(diced)."
+      , Space
+      , Str "Cook"
+      , Space
+      , Str "on"
+      , Space
+      , Str "med."
+      , Space
+      , Str "heat"
+      , Space
+      , Str "for"
+      , Space
+      , Str "10"
+      , Space
+      , Str "min.,"
+      , Space
+      , Str "stirring."
+      ]
+  ]
