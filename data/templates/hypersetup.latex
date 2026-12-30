@@ -1,7 +1,6 @@
 % fallback for those not using the hyperref driver hyperxmp:
-\makeatletter
-\@ifundefined{xmpquote}{\newcommand{\xmpquote}[1]{#1}}{}
-\makeatother
+\providecommand{\xmpquote}[1]{#1}
+\providecommand{\xmpcomma}{,}
 \hypersetup{
 $if(title-meta)$
   pdftitle={$title-meta$},
