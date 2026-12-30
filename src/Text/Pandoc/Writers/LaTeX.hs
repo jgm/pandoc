@@ -335,9 +335,9 @@ inlinesToPlain ils = T.foldl' go mempty . T.strip <$>
  where
    go t c
      | c `elem` ("{}#%&$_" :: [Char]) = t <> T.singleton '\\' <> T.singleton c
-     | c == '\\' = t <> "\\textbackslash"
-     | c == '~' = t <> "\\textasciitilde"
-     | c == '^' = t <> "\\textasciicircum"
+     | c == '\\' = t <> "\\textbackslash "
+     | c == '~' = t <> "\\textasciitilde "
+     | c == '^' = t <> "\\textasciicircum "
      | otherwise = T.snoc t c
 
 -- Put braces around metadata that contains a comma, and escape these
