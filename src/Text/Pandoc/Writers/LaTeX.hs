@@ -330,13 +330,15 @@ pandocToLaTeX options (Pandoc meta blocks) = do
   return $ renderWithTemplate options context' main
 
 inlinesToPlain :: PandocMonad m => [Inline] -> LW m Text
-inlinesToPlain ils = essentialTeXEscapes . T.strip <$>
+inlinesToPlain ils = T.foldl' go mempty . T.strip <$>
   writePlain def{ writerWrapText = WrapNone } (Pandoc nullMeta [Plain ils])
  where
-   essentialTeXEscapes =
-     T.replace "{" "\\{" .
-     T.replace "}" "\\}" .
-     T.replace "\\" "\\\\"
+   go t c
+     | c `elem` ("{}#%&$_" :: [Char]) = t <> T.singleton '\\' <> T.singleton c
+     | c == '\\' = t <> "\\textbackslash"
+     | c == '~' = t <> "\\textasciitilde"
+     | c == '^' = t <> "\\textasciicircum"
+     | otherwise = T.snoc t c
 
 -- Put braces around metadata that contains a comma, because xmp metadata
 -- split into a list on commas:
