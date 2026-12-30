@@ -23,6 +23,7 @@ import Text.Pandoc.MediaBag (MediaBag, mediaDirectory)
 import Text.Pandoc.Options
 import Text.Pandoc.Readers.EPUB
 import Text.Pandoc.Shared (stringify)
+import Text.Pandoc.Logging (Verbosity(..))
 
 getMediaBag :: FilePath -> IO MediaBag
 getMediaBag fp = do
@@ -98,6 +99,7 @@ testEncryptedImage :: TestTree
 testEncryptedImage = testCase "encrypted image is skipped with a warning" $ do
   bs <- BL.readFile "epub/encrypted-image.epub"
   outcome <- P.runIO $ do
+    P.setVerbosity ERROR
     doc <- readEPUB def bs
     logs <- P.getLog
     return (doc, logs)
