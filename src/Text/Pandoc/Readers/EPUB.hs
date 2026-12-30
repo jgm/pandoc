@@ -96,8 +96,11 @@ archiveToEPUB os archive = do
       let docSpan = B.doc $ B.para $ B.spanWith (T.pack $ takeFileName path, [], []) mempty
       return $ docSpan <> doc
     mimeToReader :: PandocMonad m => MimeType -> FilePath -> FilePath -> m Pandoc
-    mimeToReader "application/xhtml+xml" (unEscapeString -> root)
-                                         (unEscapeString -> path) = do
+    mimeToReader mime (unEscapeString -> root)
+                      (unEscapeString -> path)
+      -- text/x-oeb1-document is the deprecated OPS 2.0.1 media type for
+      -- XHTML content documents; treat it like application/xhtml+xml.
+      | mime `elem` ["application/xhtml+xml", "text/x-oeb1-document"] = do
       fname <- findEntryByPathE (root </> path) archive
       chapter <- entryContents fname
       html <- readHtml os' . TL.toStrict . TL.decodeUtf8 $ chapter

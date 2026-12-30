@@ -81,6 +81,14 @@ testRootfileSelection = testCase "PDF rootfile before OPF rootfile" $ do
   assertBool "spine content not read" $
     T.pack "Pandoc EPUB2 Test" `T.isInfixOf` text
 
+testOeb1DocumentChapter :: TestTree
+testOeb1DocumentChapter = testCase "text/x-oeb1-document chapter is read" $ do
+  bs <- BL.readFile "epub/oeb1-document.epub"
+  doc <- P.runIOorExplode $ readEPUB def bs
+  let text = stringify doc
+  assertBool "oeb1 chapter content not read" $
+    T.pack "OEB1 chapter text" `T.isInfixOf` text
+
 testEncryptedChapter :: TestTree
 testEncryptedChapter = testCase "encrypted chapter produces reader error" $ do
   bs <- BL.readFile "epub/encrypted-chapter.epub"
@@ -128,6 +136,9 @@ tests =
     ]
   , testGroup "EPUB rootfile selection"
     [ testRootfileSelection
+    ]
+  , testGroup "EPUB oeb1 document"
+    [ testOeb1DocumentChapter
     ]
   , testGroup "EPUB encrypted entries"
     [ testEncryptedChapter
