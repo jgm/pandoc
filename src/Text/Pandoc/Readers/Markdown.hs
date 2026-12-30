@@ -1638,22 +1638,28 @@ inlines = mconcat <$!> many inline
 inlines1 :: PandocMonad m => MarkdownParser m (F Inlines)
 inlines1 = mconcat <$!> many1 inline
 
+type InlineEnds m = [(Char, MarkdownParser m ())]
+
 inline :: PandocMonad m => MarkdownParser m (F Inlines)
-inline = do
+inline = inlineWithEnds []
+
+inlineWithEnds :: PandocMonad m
+               => InlineEnds m -> MarkdownParser m (F Inlines)
+inlineWithEnds ends = do
   c <- peekChar >>= maybe mzero return
   ((case c of
      ' '     -> whitespace
      '\t'    -> whitespace
      '\n'    -> endline
      '`'     -> code
-     '_'     -> strongOrEmph
-     '*'     -> strongOrEmph
+     '_'     -> strongOrEmph ends
+     '*'     -> strongOrEmph ends
      '^'     -> inlineNote <|> superscript
      '['     -> note <|> cite <|> bracketedSpan <|> wikilink B.linkWith <|> link
      '!'     -> image
      '$'     -> math
-     '~'     -> strikeout <|> subscript
-     '='     -> mark
+     '~'     -> strikeout ends <|> subscript
+     '='     -> mark ends
      '<'     -> autoLink <|> spanHtml <|> rawHtmlInline <|> ltSign
      '\\'    -> math <|> escapedNewline <|> escapedChar <|> rawLaTeXInline'
      '@'     -> cite <|> exampleRef
@@ -1764,12 +1770,27 @@ math =  (return . B.displayMath <$> (mathDisplay >>= applyMacros))
                (guardEnabled Ext_smart *> (return <$> apostrophe)
                 <* notFollowedBy (space <|> satisfy isPunctuation))
 
+-- A nested inline may stop at an enclosing span's closing delimiter.
+-- A run followed by text can also start a span inside the current one.
+inlineInside :: PandocMonad m
+             => Char -> MarkdownParser m () -> InlineEnds m
+             -> MarkdownParser m (F Inlines)
+inlineInside marker close ends = do
+  notFollowedBy (choice (map closingOnly enclosing))
+  inlineWithEnds ((marker, close) : enclosing)
+ where
+  enclosing = filter ((/= marker) . fst) ends
+  closingOnly (outerMarker, outerEnd) = try $ do
+    outerEnd
+    skipMany (char outerMarker)
+    notFollowedBy nonspaceChar
+
 -- Parses material enclosed in *s, **s, _s, or __s.
 -- Designed to avoid backtracking.
 enclosure :: PandocMonad m
-          => Char
+          => InlineEnds m -> Char
           -> MarkdownParser m (F Inlines)
-enclosure c = do
+enclosure ends c = do
   -- we can't start an enclosure with _ if after a string and
   -- the intraword_underscores extension is enabled:
   guardDisabled Ext_intraword_underscores
@@ -1779,9 +1800,9 @@ enclosure c = do
   (return (B.str cs) <>) <$> whitespace
     <|>
         case T.length cs of
-             3 -> three c
-             2 -> two   c mempty
-             1 -> one   c mempty
+             3 -> three ends c
+             2 -> two ends c mempty
+             1 -> one ends c mempty
              _ -> return (return $ B.str cs)
 
 ender :: PandocMonad m => Char -> Int -> MarkdownParser m ()
@@ -1795,59 +1816,68 @@ ender c n = try $ do
 -- If one c, emit emph and then parse two.
 -- If two cs, emit strong and then parse one.
 -- Otherwise, emit ccc then the results.
-three :: PandocMonad m => Char -> MarkdownParser m (F Inlines)
-three c = do
-  contents <- mconcat <$!> many (notFollowedBy (ender c 1) >> inline)
+three :: PandocMonad m
+      => InlineEnds m -> Char -> MarkdownParser m (F Inlines)
+three ends c = do
+  let close = ender c 1
+  contents <- mconcat <$!>
+    many (notFollowedBy close >> inlineInside c close ends)
   (ender c 3 >> updateLastStrPos >> return (B.strong . B.emph <$> contents))
-    <|> (ender c 2 >> updateLastStrPos >> one c (B.strong <$> contents))
-    <|> (ender c 1 >> updateLastStrPos >> two c (B.emph <$> contents))
+    <|> (ender c 2 >> updateLastStrPos >> one ends c (B.strong <$> contents))
+    <|> (close >> updateLastStrPos >> two ends c (B.emph <$> contents))
     <|> return (return (B.str $ T.pack [c,c,c]) <> contents)
 
 -- Parse inlines til you hit two c's, and emit strong.
 -- If you never do hit two cs, emit ** plus inlines parsed.
-two :: PandocMonad m => Char -> F Inlines -> MarkdownParser m (F Inlines)
-two c prefix' = do
-  contents <- mconcat <$!> many (try $ notFollowedBy (ender c 2) >> inline)
-  (ender c 2 >> updateLastStrPos >>
-                return (B.strong <$> (prefix' <> contents)))
+two :: PandocMonad m
+    => InlineEnds m -> Char -> F Inlines -> MarkdownParser m (F Inlines)
+two ends c prefix' = do
+  let close = ender c 2
+  contents <- mconcat <$!>
+    many (try $ notFollowedBy close >> inlineInside c close ends)
+  (close >> updateLastStrPos >> return (B.strong <$> (prefix' <> contents)))
     <|> return (return (B.str $ T.pack [c,c]) <> (prefix' <> contents))
 
 -- Parse inlines til you hit a c, and emit emph.
 -- If you never hit a c, emit * plus inlines parsed.
-one :: PandocMonad m => Char -> F Inlines -> MarkdownParser m (F Inlines)
-one c prefix' = do
-  contents <- mconcat <$!> many (  (notFollowedBy (ender c 1) >> inline)
-                           <|> try (string [c,c] >>
-                                    notFollowedBy (ender c 1) >>
-                                    two c mempty) )
-  (ender c 1 >> updateLastStrPos >> return (B.emph <$> (prefix' <> contents)))
+one :: PandocMonad m
+    => InlineEnds m -> Char -> F Inlines -> MarkdownParser m (F Inlines)
+one ends c prefix' = do
+  let close = ender c 1
+  contents <- mconcat <$!>
+    many ((notFollowedBy close >> inlineInside c close ends)
+          <|> try (string [c,c] >> notFollowedBy close >> two ends c mempty))
+  (close >> updateLastStrPos >> return (B.emph <$> (prefix' <> contents)))
     <|> return (return (B.str $ T.singleton c) <> (prefix' <> contents))
 
-strongOrEmph :: PandocMonad m => MarkdownParser m (F Inlines)
-strongOrEmph =  enclosure '*' <|> enclosure '_'
+strongOrEmph :: PandocMonad m
+             => InlineEnds m -> MarkdownParser m (F Inlines)
+strongOrEmph ends = enclosure ends '*' <|> enclosure ends '_'
 
 -- | Parses a list of inlines between start and end delimiters.
-inlinesBetween :: PandocMonad m
-               => (Show b)
-               => MarkdownParser m a
+inlinesBetween :: (PandocMonad m, Show b)
+               => InlineEnds m
+               -> Char
+               -> MarkdownParser m a
                -> MarkdownParser m b
                -> MarkdownParser m (F Inlines)
-inlinesBetween start end =
+inlinesBetween ends marker start end =
   trimInlinesF . mconcat <$!> try (start >> many1Till inner end)
-    where inner      = innerSpace <|>
-                       (notFollowedBy' (() <$ whitespace) >> inline)
+    where inner = innerSpace <|>
+                  (notFollowedBy' (() <$ whitespace) >>
+                   inlineInside marker (() <$ end) ends)
           innerSpace = try $ whitespace <* notFollowedBy' end
 
-strikeout :: PandocMonad m => MarkdownParser m (F Inlines)
-strikeout = fmap B.strikeout <$>
- (guardEnabled Ext_strikeout >> inlinesBetween strikeStart strikeEnd)
+strikeout :: PandocMonad m => InlineEnds m -> MarkdownParser m (F Inlines)
+strikeout ends = fmap B.strikeout <$>
+ (guardEnabled Ext_strikeout >> inlinesBetween ends '~' strikeStart strikeEnd)
     where strikeStart = string "~~" >> lookAhead nonspaceChar
                         >> notFollowedBy (char '~')
           strikeEnd   = try $ string "~~"
 
-mark :: PandocMonad m => MarkdownParser m (F Inlines)
-mark = fmap (B.spanWith ("",["mark"],[])) <$>
- (guardEnabled Ext_mark >> inlinesBetween markStart markEnd)
+mark :: PandocMonad m => InlineEnds m -> MarkdownParser m (F Inlines)
+mark ends = fmap (B.spanWith ("",["mark"],[])) <$>
+ (guardEnabled Ext_mark >> inlinesBetween ends '=' markStart markEnd)
     where markStart = string "==" >> lookAhead nonspaceChar
                         >> notFollowedBy (char '=')
           markEnd   = try $ string "=="

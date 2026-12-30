@@ -311,6 +311,42 @@ tests = [ testGroup "math groups"
             =?> para (emph ("x" <> space <> strong "xx" <> space <> "x"))
           , "intraword underscore with opening underscore (#1121)" =:
             "_foot_ball_" =?> para (emph (text "foot_ball"))
+          , "unmatched underscore at the start of strong emphasis (#11289)" =:
+            "**_G**" =?> para (strong (text "_G"))
+          , "unmatched underscore after a dollar sign (#11289)" =:
+            "**$_G**" =?> para (strong (text "$_G"))
+          , "unmatched underscore within emphasis" =:
+            "*a _y b*" =?> para (emph (text "a _y b"))
+          , "unmatched asterisk within strong emphasis" =:
+            "__a *y b__" =?> para (strong (text "a *y b"))
+          , "unmatched underscore within strong emphasis and emphasis" =:
+            "***a _y b***" =?> para (strong (emph (text "a _y b")))
+          , "text and strong emphasis after an unmatched underscore" =:
+            "**_G** and **next**"
+            =?> para (strong "_G" <> text " and " <> strong "next")
+          , "unmatched asterisk within emphasis" =:
+            "_a *y b_" =?> para (emph (text "a *y b"))
+          , "the outer marker can open another nested span" =:
+            "**a _b **c** d_ e**"
+            =?> para (strong (text "a " <> emph (text "b " <> strong "c" <>
+                      text " d") <> text " e"))
+          , "the outer marker can open an intraword nested span" =:
+            "**a _b**c** d_ e**"
+            =?> para (strong (text "a " <> emph (text "b" <> strong "c" <>
+                      text " d") <> text " e"))
+          , "matched nested emphasis and following text" =:
+            "**a _y_ b** c"
+            =?> para (strong (str "a" <> space <> emph "y" <> space <> str "b")
+                      <> space <> str "c")
+          , "enclosing marker within nested code" =:
+            "**_`**`_**" =?> para (strong (emph (code "**")))
+          , "unmatched underscore within strikeout" =:
+            "~~a _y b~~" =?> para (strikeout (text "a _y b"))
+          , test (purely $ readMarkdown def
+              { readerExtensions = enableExtension Ext_mark pandocExtensions })
+              "unmatched underscore within a highlighted span" $
+            ("==a _y b==" :: Text)
+            =?> para (spanWith ("", ["mark"], []) (text "a _y b"))
           ]
         , testGroup "raw LaTeX"
           [ "in URL" =:
