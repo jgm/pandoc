@@ -2017,7 +2017,9 @@ link = try $ do
   guard $ stateAllowLinks st
   setState $ st{ stateAllowLinks = False }
   (lab,raw) <- reference
-  setState $ st{ stateAllowLinks = True }
+  -- Only flip the flag back on the current state: restoring the saved
+  -- state would discard note references recorded while parsing the label.
+  updateState $ \s -> s{ stateAllowLinks = True }
   regLink B.linkWith lab <|> referenceLink B.linkWith (lab,raw)
 
 bracketedSpan :: PandocMonad m => MarkdownParser m (F Inlines)
