@@ -24,6 +24,7 @@ module Text.Pandoc.Readers.Doc.Sprm
   , parseGrpprlFor
   , word2Chpx
   , word1Chpx
+  , macChpx
   , anldSprm
   , nLvlAnmSprm
   , runningHeadSprm
@@ -97,9 +98,14 @@ sprmOperandInt (Sprm _ arg) =
 -- dropped.
 parseGrpprlFor :: WordVersion -> B.ByteString -> [Sprm]
 parseGrpprlFor Word8 = parseGrpprl
+parseGrpprlFor WordMac =
+  mapMaybe (uncurry translateMac) .
+    either (const []) id .
+      runGetStrict (untilEnd (getOldPrl getWord16be macLengths))
 parseGrpprlFor version =
   mapMaybe (uncurry (translate version)) .
-    either (const []) id . runGetStrict (untilEnd (getOldPrl lengths))
+    either (const []) id .
+      runGetStrict (untilEnd (getOldPrl getWord16le lengths))
   where
     lengths = if version <= Word2 then word2Lengths else word6Lengths
 
@@ -109,9 +115,10 @@ parseGrpprlFor version =
 data OldLength = Fixed Int | Var Int | Var2 Int
 
 -- | An old Prl: a one-byte sprm and its operand.  Sprms not in the table
--- are assumed to have a one-byte size, as LibreOffice does.
-getOldPrl :: IM.IntMap OldLength -> Get (Word8, B.ByteString)
-getOldPrl lengths = do
+-- are assumed to have a one-byte size, as LibreOffice does.  The first
+-- argument reads a two-byte size.
+getOldPrl :: Get Word16 -> IM.IntMap OldLength -> Get (Word8, B.ByteString)
+getOldPrl getSize lengths = do
   sprm <- getWord8
   operand <- case IM.findWithDefault (Var 0) (fromIntegral sprm) lengths of
     _ | sprm == 23 -> do   -- sprmPChgTabs
@@ -130,7 +137,7 @@ getOldPrl lengths = do
       cb <- fromIntegral <$> getWord8
       getByteString (cb + n)
     Var2 n -> do
-      cb <- fromIntegral <$> getWord16le
+      cb <- fromIntegral <$> getSize
       getByteString (max 0 (cb - 1) + n)
   return (sprm, operand)
 
@@ -218,6 +225,29 @@ translate version op arg
       | B.length bs < k = []
       | otherwise = B.take k bs : chunks k (B.drop k bs)
 
+-- | The Word 97 equivalent of a sprm of Word for Macintosh 4 or 5.  Those
+-- we use are numbered as in Word 2, except for the position (77) and the
+-- table definition (152), but operands are big-endian.
+translateMac :: Word8 -> B.ByteString -> Maybe Sprm
+translateMac op arg
+  | op `elem` [2, 5, 24, 25, 60, 61, 62, 65, 66, 67, 69] = translate Word2 op arg
+  | op `elem` [17, 19, 68] = translate Word2 op (B.reverse arg)
+  | op == 77 = translate Word2 76 arg
+  | op == 152 = do
+      -- like the Word 2 table definition, but the merge flags are the
+      -- high bits of the first byte of a TC, not the low ones
+      (n, rest) <- B.uncons arg
+      let (bounds, tcs) = B.splitAt (2 * (fromIntegral n + 1)) rest
+          swap bs = B.concat [ B.reverse (B.take 2 (B.drop i bs))
+                             | i <- [0, 2 .. B.length bs - 2] ]
+          mergeFlags b = (if testBit b 7 then 1 else 0) +
+                         (if testBit b 6 then 2 else 0)
+          tc80 i = B.cons (maybe 0 mergeFlags (B.indexMaybe tcs i))
+                          (B.replicate 19 0)
+      Just $ Sprm 0xD608 $ B.concat $
+        B.singleton n : swap bounds : map tc80 [0, 10 .. B.length tcs - 10]
+  | otherwise = Nothing
+
 -- | Pseudo-sprms (not real Word 97 opcodes) for Word 6 autonumbering,
 -- sprmPAnld and sprmPNLvlAnm.
 anldSprm, nLvlAnmSprm :: Word16
@@ -274,6 +304,28 @@ word1Chpx chpx =
     b0 = byteAt 0
     b1 = byteAt 1
     toggle op b bit = Sprm op (B.singleton (if testBit b bit then 0x81 else 0x80))
+
+-- | Translate a CHPX of Word for Macintosh 4 or 5 into Word 97 sprms.  The
+-- layout is that of Word for Windows 1.x (see 'word1Chpx'), but
+-- big-endian and with the order of the bits in each byte reversed; it is
+-- followed by an unknown byte and the 3-byte offset of a picture.  Bytes
+-- beyond the prefix are zero.
+macChpx :: B.ByteString -> [Sprm]
+macChpx chpx =
+  [ Sprm op (B.singleton (if testBit (byteAt 0) bit then 0x81 else 0x80))
+  | (op, bit) <- [ (0x0835, 7), (0x0836, 6), (0x0837, 5)
+                 , (0x083A, 2), (0x083B, 1), (0x083C, 0) ] ] ++
+  [ Sprm 0x4A4F (B.pack [byteAt 3, byteAt 2]) | testBit (byteAt 1) 4 ] ++
+  [ Sprm 0x2A3E (B.singleton ((byteAt 7 `shiftR` 1) .&. 0x7))
+  | testBit (byteAt 1) 2 ] ++
+  [ s | testBit (byteAt 1) 1 || byteAt 5 /= 0
+      , Just s <- [translateMac 77 (B.singleton (byteAt 5))] ] ++
+  (if B.any (/= 0) (B.drop 9 chpx)
+      then [ Sprm 0x0855 "\1"
+           , Sprm 0x6A03 (B.pack [byteAt 11, byteAt 10, byteAt 9, 0]) ]
+      else [])
+  where
+    byteAt i = if i < B.length chpx then B.index chpx i else 0
 
 -- | Operand sizes of Word 6.0/95 sprms.
 word6Lengths :: IM.IntMap OldLength
@@ -450,6 +502,23 @@ word6Lengths = IM.fromList
   , (200, Fixed 4)
   , (207, Var 0)
   ]
+
+-- | Operand sizes of Word for Macintosh 4 and 5 sprms: those of Word 2,
+-- with the differences found in libmwaw's import filter.
+macLengths :: IM.IntMap OldLength
+macLengths = IM.union differences word2Lengths
+  where
+    differences = IM.fromList
+      [ (52, Fixed 1)
+      , (56, Fixed 3)
+      , (57, Fixed 1)
+      , (71, Fixed 1)
+      , (79, Fixed 3)
+      , (80, Fixed 3)
+      , (83, Var 0)
+      , (95, Var 0)
+      , (154, Var 0)
+      ]
 
 -- | Operand sizes of Word for Windows 1.x/2.0 sprms.
 word2Lengths :: IM.IntMap OldLength

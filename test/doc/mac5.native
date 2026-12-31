@@ -1,0 +1,319 @@
+Pandoc
+  Meta
+    { unMeta =
+        fromList
+          [ ( "author"
+            , MetaInlines
+                [ Str "A." , Space , Str "N." , Space , Str "Author" ]
+            )
+          , ( "title"
+            , MetaInlines
+                [ Str "Mac" , Space , Str "Word" , Space , Str "test" ]
+            )
+          ]
+    }
+  [ Header
+      1
+      ( "mac-word-test" , [] , [] )
+      [ Str "Mac" , Space , Str "Word" , Space , Str "test" ]
+  , Para
+      [ Str "Text"
+      , Space
+      , Str "with"
+      , Space
+      , Strong [ Str "bold" ]
+      , Str ","
+      , Space
+      , Emph [ Str "italic" ]
+      , Str ","
+      , Space
+      , Emph [ Strong [ Str "bold" , Space , Str "italic" ] ]
+      , Str ","
+      , Space
+      , Underline [ Str "underlined" ]
+      , Str ","
+      , Space
+      , Underline [ Str "double" , Space , Str "underlined" ]
+      , Str ","
+      , Space
+      , Strikeout [ Str "struck" , Space , Str "out" ]
+      , Str ","
+      , Space
+      , SmallCaps [ Str "Small" , Space , Str "Capitals" ]
+      , Str ","
+      , Space
+      , Str "capitals,"
+      , Space
+      , Str "H"
+      , Subscript [ Str "2" ]
+      , Str "O,"
+      , Space
+      , Str "x"
+      , Superscript [ Str "2" ]
+      , Str ","
+      , Space
+      , Str "monospaced,"
+      , Space
+      , Str "outlined"
+      , Space
+      , Str "and"
+      , Space
+      , Str "shadowed"
+      , Space
+      , Str "words."
+      ]
+  , Header 2 ( "characters" , [] , [] ) [ Str "Characters" ]
+  , Para
+      [ Str "Caf\233,"
+      , Space
+      , Str "\216re,"
+      , Space
+      , Str "na\239ve,"
+      , Space
+      , Str "\169"
+      , Space
+      , Str "1991;"
+      , Space
+      , Str "\8220quoted\8221"
+      , Space
+      , Str "\8212"
+      , Space
+      , Str "it\8217s"
+      , Space
+      , Str "3"
+      , Space
+      , Str "\8804"
+      , Space
+      , Str "4;"
+      , Space
+      , Str "no\160break;"
+      , Space
+      , Str "non\8209breaking;"
+      , Space
+      , Str "opt\173ional"
+      , Space
+      , Str "hyphen;"
+      , Space
+      , Str "line"
+      , LineBreak
+      , Str "break;"
+      , Space
+      , Str "tab"
+      , Space
+      , Str "stop;"
+      , Space
+      , Str "Greek"
+      , Space
+      , Str "\945\946\947\8734."
+      ]
+  , Header 2 ( "notes" , [] , [] ) [ Str "Notes" ]
+  , Para
+      [ Str "A"
+      , Space
+      , Str "note"
+      , Note
+          [ Para
+              [ Str "The"
+              , Space
+              , Emph [ Str "first" ]
+              , Space
+              , Str "note."
+              ]
+          ]
+      , Space
+      , Str "and"
+      , Space
+      , Str "another"
+      , Note
+          [ Para
+              [ Str "The" , Space , Str "second" , Space , Str "note." ]
+          , Para
+              [ Str "It"
+              , Space
+              , Str "has"
+              , Space
+              , Str "two"
+              , Space
+              , Str "paragraphs."
+              ]
+          ]
+      , Str "."
+      ]
+  , Header 2 ( "paragraphs" , [] , [] ) [ Str "Paragraphs" ]
+  , Para [ Str "Centered" ]
+  , BlockQuote
+      [ Para
+          [ Str "An"
+          , Space
+          , Str "indented"
+          , Space
+          , Str "quotation."
+          ]
+      ]
+  , Para
+      [ Str "A"
+      , Space
+      , Str "hanging"
+      , Space
+      , Str "indent,"
+      , Space
+      , Str "which"
+      , Space
+      , Str "is"
+      , Space
+      , Str "not"
+      , Space
+      , Str "a"
+      , Space
+      , Str "quotation."
+      ]
+  , Para
+      [ Str "A"
+      , Space
+      , Str "paragraph"
+      , Space
+      , Str "in"
+      , Space
+      , Str "a"
+      , Space
+      , Str "user-defined"
+      , Space
+      , Str "style,"
+      , Space
+      , Str "which"
+      , Space
+      , Str "is"
+      , Space
+      , Str "indented"
+      , Space
+      , Str "and"
+      , Space
+      , Str "italic,"
+      , Space
+      , Str "except"
+      , Space
+      , Str "for"
+      , Space
+      , Str "these"
+      , Space
+      , Str "words."
+      ]
+  , Para
+      [ Str "The"
+      , Space
+      , Str "same"
+      , Space
+      , Str "style,"
+      , Space
+      , Str "but"
+      , Space
+      , Str "not"
+      , Space
+      , Str "indented."
+      ]
+  , Header
+      3 ( "a-table" , [] , [] ) [ Str "A" , Space , Str "table" ]
+  , Table
+      ( "" , [] , [] )
+      (Caption Nothing [])
+      [ ( AlignDefault , ColWidth 0.33371958285052145 )
+      , ( AlignDefault , ColWidth 0.16685979142526072 )
+      ]
+      (TableHead ( "" , [] , [] ) [])
+      [ TableBody
+          ( "" , [] , [] )
+          (RowHeadColumns 0)
+          []
+          [ Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "Name" ] ]
+              , Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "Number" ] ]
+              ]
+          , Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Strong [ Str "one" ] ] ]
+              , Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "1" ] ]
+              ]
+          , Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "two" ] ]
+              , Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 1)
+                  [ Plain [ Str "2" ] ]
+              ]
+          , Row
+              ( "" , [] , [] )
+              [ Cell
+                  ( "" , [] , [] )
+                  AlignDefault
+                  (RowSpan 1)
+                  (ColSpan 2)
+                  [ Plain
+                      [ Str "two"
+                      , Space
+                      , Str "merged"
+                      , Space
+                      , Str "cells"
+                      ]
+                  ]
+              ]
+          ]
+      ]
+      (TableFoot ( "" , [] , [] ) [])
+  , Header
+      3
+      ( "a-picture" , [] , [] )
+      [ Str "A" , Space , Str "picture" ]
+  , Para
+      [ Str "Before"
+      , Space
+      , Image
+          ( ""
+          , []
+          , [ ( "width" , "0.8333333333333334in" )
+            , ( "height" , "0.5555555555555556in" )
+            ]
+          )
+          []
+          ( "media/affa4e207826a3c1accb04407ffc56d7cfe7aada.pict"
+          , ""
+          )
+      , Space
+      , Str "after."
+      ]
+  , Para
+      [ Str "The"
+      , Space
+      , Str "last"
+      , Space
+      , Str "paragraph."
+      ]
+  ]

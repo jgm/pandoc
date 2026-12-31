@@ -133,6 +133,18 @@ tests =
         (docTitle meta, docAuthors meta) @?=
           ( [Str "Word", Space, Str "for", Space, Str "DOS", Space, Str "test"]
           , [[Str "A.", Space, Str "N.", Space, Str "Author"]] )
+    , testCompare "Word for Macintosh 5" "doc/mac5.doc" "doc/mac5.native"
+    , testCompareWithOpts
+        defopts{ readerExtensions = enableExtension Ext_styles
+                                      (readerExtensions defopts) }
+        "Word for Macintosh 4, fast-saved, styles"
+        "doc/mac4-fast.doc" "doc/mac4-fast.native"
+    , testCase "Word for Macintosh 5 summary information" $ do
+        input <- B.readFile "doc/mac5.doc"
+        Pandoc meta _ <- runIOorExplode $ readDoc defopts input
+        (docTitle meta, docAuthors meta) @?=
+          ( [Str "Mac", Space, Str "Word", Space, Str "test"]
+          , [[Str "A.", Space, Str "N.", Space, Str "Author"]] )
     , testCase "pictures are added to the media bag" $ do
         input <- B.readFile "doc/images.doc"
         jpeg <- BS.readFile "lalune.jpg"
@@ -168,12 +180,14 @@ tests =
                  (B.pack [0x31, 0xBE, 0, 0, 0, 0xAB] <> B.replicate 512 0))
     , testOldFormat "Windows Write with OLE objects" "Windows Write" $
         return (B.pack [0x32, 0xBE, 0, 0, 0, 0xAB] <> B.replicate 512 0)
-    , testOldFormat "Word for Macintosh 1" "Word for Macintosh" $
+    , testOldFormat "Word for Macintosh 1" "Word for Macintosh 1" $
         return (B.pack [0xFE, 0x32, 0, 0] <> B.replicate 512 0)
-    , testOldFormat "Word for Macintosh 3" "Word for Macintosh" $
+    , testOldFormat "Word for Macintosh 3" "Word for Macintosh 3" $
         return (B.pack [0xFE, 0x34, 0, 0] <> B.replicate 512 0)
-    , testOldFormat "Word for Macintosh 4" "Word for Macintosh" $
+    , testOldFormat "Word for Macintosh 4, header only" "Word for Macintosh" $
         return (B.pack [0xFE, 0x37, 0, 0x1C] <> B.replicate 512 0)
+    , testOldFormat "Word for Macintosh, unknown version" "Word for Macintosh" $
+        setByte 3 0x30 <$> B.readFile "doc/mac5.doc"
     ]
   , testGroup "robustness"
     [ testCase "truncated files give a document or a parse error" $
@@ -214,7 +228,8 @@ testFiles :: [FilePath]
 testFiles = [ "doc/" ++ f ++ ".doc"
             | f <- ["all", "lists", "tables", "notes", "changes", "fields",
                     "images", "float", "textbox", "symbols", "word1",
-                    "word95-lists", "dos-recipes", "dos-formatting"] ]
+                    "word95-lists", "dos-recipes", "dos-formatting",
+                    "mac5", "mac4-fast"] ]
 
 -- | Reading must give a document or a parse error, never an exception.
 checkTotal :: FilePath -> B.ByteString -> IO ()

@@ -16,6 +16,8 @@ module Text.Pandoc.Readers.Doc.Pieces
   , Charset(..)
   , Clx(..)
   , decodeDos
+  , decodeMacRoman
+  , macRomanCode
   , readClx
   , readPieces
   , cpText
@@ -52,6 +54,8 @@ data Charset
   | Cp1252           -- ^ Windows-1252 (Word 6 and earlier)
   | DosCodePage Int  -- ^ a DOS code page, with the special characters of
                      -- Word for DOS (see 'decodeDos')
+  | MacRoman         -- ^ MacRoman, with the special characters of Word for
+                     -- Macintosh (see 'decodeMacRoman')
   deriving (Show, Eq)
 
 data Clx = Clx
@@ -150,6 +154,7 @@ pieceText wordDoc p s e
                FcCompressed   -> decodeCompressed
                Cp1252         -> decodeCp1252
                DosCodePage cp -> decodeDos cp
+               MacRoman       -> decodeMacRoman
 
 -- | The FC (byte offset in WordDocument) of a CP within a piece.
 pieceFc :: Piece -> Int -> Int
@@ -221,6 +226,41 @@ decodeDos codePage w
       0x0F -> '\x2014'  -- em dash
       0x1F -> '\x1F'    -- optional hyphen
       _    -> '\0'      -- page number, date, time, sequence marks
+
+-- | Decode a byte of Word for Macintosh text.  As in 'decodeDos', control
+-- characters are mapped to those with the same meaning in later versions.
+decodeMacRoman :: Word8 -> Char
+decodeMacRoman w
+  | w >= 0x80 = T.index macRoman (fromIntegral w - 0x80)
+  | w >= 0x20 = chr (fromIntegral w)
+  | otherwise = case w of
+      0x01 -> '\x01'    -- picture
+      0x05 -> '\x02'    -- footnote reference
+      0x06 -> '\\'      -- formula character
+      0x07 -> '\x07'    -- end of table cell or row
+      0x09 -> '\t'
+      0x0B -> '\x0B'    -- line break
+      0x0C -> '\x0C'    -- section or page break
+      0x0D -> '\r'      -- paragraph end
+      0x11 -> '\x2318'  -- command key
+      0x1E -> '\x1E'    -- nonbreaking hyphen
+      0x1F -> '\x1F'    -- optional hyphen
+      _    -> '\0'      -- page number, dates, times
+
+-- | The byte that represents a character in MacRoman, as a character;
+-- characters not in MacRoman are unchanged.  This is for text in symbol
+-- fonts, which don't use the MacRoman character set.
+macRomanCode :: Char -> Char
+macRomanCode c
+  | c < '\x80' = c
+  | otherwise = maybe c (chr . (+ 0x80)) (T.findIndex (== c) macRoman)
+
+-- | The upper half of MacRoman.
+macRoman :: Text
+macRoman =
+  "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ\
+  \∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\x00A0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ\
+  \‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\xF8FFÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
 
 -- | The upper halves of code pages 437 and 850.
 cp437, cp850 :: Text
