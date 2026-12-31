@@ -265,8 +265,12 @@ writeHtmlString' st opts d = do
                     (Nothing, Nothing) -> renderHtml' -- optimization, skip layout
                     _ -> render colwidth . layoutMarkup
   -- render each block as it is finished, so that neither the block
-  -- nor its markup need be kept
-  let finishBlock h = let !t = toText h in preEscapedText t
+  -- nor its markup need be kept, unless the template indents the body
+  -- or otherwise changes it
+  let finishBlock h
+        | maybe True insertsBodyAsIs (writerTemplate opts) =
+            let !t = toText h in preEscapedText t
+        | otherwise = h
   (body, context) <- evalStateT (pandocToHtml opts d)
                        st{ stFinishBlock = finishBlock }
   (if writerPreferAscii opts
@@ -295,6 +299,21 @@ writeHtmlString' st opts d = do
                    | otherwise -> return context
          return $ render colwidth $ renderTemplate tpl
              (defField "body" (layoutMarkup body) context')
+
+-- | Whether a template inserts the body without nesting it or applying
+-- pipes to it.
+insertsBodyAsIs :: DT.Template Text -> Bool
+insertsBodyAsIs = go
+ where
+  go (DT.Interpolate v)     = not (isBody v) || null (DT.varPipes v)
+  go (DT.Conditional _ x y) = go x && go y
+  go (DT.Iterate v x y)     = not (isBody v) && go x && go y
+  go (DT.Nested x)          = not (hasVariable "body" x)
+  go (DT.Partial [] x)      = go x
+  go (DT.Partial _ x)       = not (hasVariable "body" x)
+  go (DT.Concat x y)        = go x && go y
+  go _                      = True
+  isBody v = DT.varParts v == ["body"]
 
 writeHtml' :: PandocMonad m => WriterState -> WriterOptions -> Pandoc -> m Html
 writeHtml' st opts d =
