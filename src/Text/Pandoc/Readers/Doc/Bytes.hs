@@ -39,7 +39,7 @@ import Data.Int (Int16, Int32)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Word (Word16, Word32, Word8)
-import Data.Text.Encoding (decodeLatin1, decodeUtf16LEWith)
+import Data.Text.Encoding (decodeUtf16LEWith)
 import Data.Text.Encoding.Error (lenientDecode)
 
 outOfRange :: Either Text a
@@ -107,9 +107,11 @@ readPlc table (fc, lcb) cbData
 
 -- | Read an STTB string table ([MS-DOC] 2.2.4): the strings and the extra
 -- data stored with each.  A malformed table gives the entries read so far.
-readSttb :: B.ByteString -> (Int, Int) -> [(Text, B.ByteString)]
-readSttb table plc =
-  [ (if extended then decodeUtf16LEWith lenientDecode str else decodeLatin1 str,
+-- The first argument decodes 8-bit strings.
+readSttb :: (B.ByteString -> Text) -> B.ByteString -> (Int, Int)
+         -> [(Text, B.ByteString)]
+readSttb decode table plc =
+  [ (if extended then decodeUtf16LEWith lenientDecode str else decode str,
      extra)
   | (extended, str, extra) <- readSttbRaw table plc ]
 

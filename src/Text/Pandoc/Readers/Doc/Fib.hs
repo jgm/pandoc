@@ -49,6 +49,8 @@ data Fib = Fib
   , fibTable1     :: Bool   -- ^ table stream is @1Table@ (else @0Table@)
   , fibEncrypted  :: Bool
   , fibObfuscated :: Bool
+  , fibMacText    :: Bool   -- ^ 8-bit text is MacRoman (Word 6 or earlier)
+  , fibMacTables  :: Bool   -- ^ the same for strings outside the text
   , fibCcpText    :: Int
   , fibCcpFtn     :: Int
   , fibCcpHdd     :: Int
@@ -139,7 +141,11 @@ fibStart version = do
   nFib <- getWord16le
   skip 6                   -- nProduct, lid, pnNext
   flags <- getWord16le
-  skip 12                  -- nFibBack, lKey, envr, chse, chseTables
+  skip 8                   -- nFibBack, lKey, envr
+  -- character sets of the text and of other strings: 0 for the Windows
+  -- one, 0x100 for the Macintosh one
+  chse <- getWord16le
+  chseTables <- getWord16le
   fcMin <- fromIntegral <$> getInt32le
   fcMac <- fromIntegral <$> getInt32le
   skip 20                  -- cbMac, four reserved longs
@@ -156,6 +162,8 @@ fibStart version = do
              , fibTable1 = False
              , fibEncrypted = flags .&. 0x0100 /= 0
              , fibObfuscated = False
+             , fibMacText = chse == 0x0100
+             , fibMacTables = chseTables == 0x0100
              , fibCcpText = ccpText, fibCcpFtn = ccpFtn, fibCcpHdd = ccpHdd
              , fibCcpMcr = ccpMcr, fibCcpAtn = ccpAtn, fibCcpEdn = ccpEdn
              , fibCcpTxbx = ccpTxbx, fibCcpHdrTxbx = ccpHdrTxbx
@@ -242,6 +250,8 @@ fib8 = do
              , fibTable1 = flags .&. 0x0200 /= 0
              , fibEncrypted = flags .&. 0x0100 /= 0
              , fibObfuscated = flags .&. 0x8000 /= 0
+             , fibMacText = False
+             , fibMacTables = False
              , fibCcpText = ccpText
              , fibCcpFtn = ccpFtn
              , fibCcpHdd = ccpHdd

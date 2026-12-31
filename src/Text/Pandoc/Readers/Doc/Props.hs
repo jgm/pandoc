@@ -45,10 +45,11 @@ import qualified Data.IntSet as IS
 import qualified Data.List as L
 import Data.Text (Text)
 import qualified Data.Text as T
-import Data.Text.Encoding (decodeLatin1, decodeUtf16LEWith)
+import Data.Text.Encoding (decodeUtf16LEWith)
 import Data.Text.Encoding.Error (lenientDecode)
 import Text.Pandoc.Readers.Doc.Bytes
-import Text.Pandoc.Readers.Doc.Fib (WordVersion (..))
+import Text.Pandoc.Readers.Doc.Fib (Fib (..), WordVersion (..))
+import Text.Pandoc.Readers.Doc.Pieces (decodeCharset, tableCharset)
 import Text.Pandoc.Readers.Doc.Sprm
 
 -- | The character properties we track.
@@ -203,12 +204,12 @@ lookupStyle (Stylesheet m) istd = IM.lookup istd m
 
 -- | Parse the STSH: an LPStshi (a 2-byte size and the STSHI), then an
 -- LPStd for each style.  Malformed style definitions are skipped.
-readStylesheet :: WordVersion -> B.ByteString -> (Int, Int)
+readStylesheet :: Fib -> B.ByteString -> (Int, Int)
                -> Either Text Stylesheet
-readStylesheet version table (fc, lcb)
+readStylesheet fib table (fc, lcb)
   -- the Word 1.x/2.0 stylesheet has a different format, which we don't
   -- read; but the style codes (stc) of the built-in styles are fixed
-  | version <= Word2 = Right word2Styles
+  | fibVersion fib <= Word2 = Right word2Styles
   | lcb == 0 = Right (Stylesheet IM.empty)
   | otherwise = slice fc lcb table >>= runGetStrict stsh
   where
@@ -226,7 +227,7 @@ readStylesheet version table (fc, lcb)
       return $ Stylesheet $ IM.fromList
         [ (istd, st) | (istd, std) <- zip [0 ..] stds
                      , not (B.null std)
-                     , Right st <- [parseStd version cbStdBase std] ]
+                     , Right st <- [parseStd fib cbStdBase std] ]
 
 -- | The built-in styles of Word 1.x/2.0 that we use: Normal (stc 0) and
 -- the headings (stc 254 for Heading 1 down to 246 for Heading 9).  As
@@ -241,8 +242,9 @@ word2Styles = Stylesheet $ IM.fromList $
 
 -- | An STD: an Stdf (StdfBase, maybe followed by StdfPost2000), the name
 -- (an Xstz), then the UPXs, which start on an even offset.
-parseStd :: WordVersion -> Int -> B.ByteString -> Either Text Style
-parseStd version cbStdBase = runGetStrict $ do
+parseStd :: Fib -> Int -> B.ByteString -> Either Text Style
+parseStd fib cbStdBase = runGetStrict $ do
+  let version = fibVersion fib
   w0 <- getWord16le
   w1 <- getWord16le
   w2 <- getWord16le
@@ -254,7 +256,7 @@ parseStd version cbStdBase = runGetStrict $ do
              then do cch <- fromIntegral <$> getWord16le
                      decodeUtf16LEWith lenientDecode <$> getByteString (2 * cch)
              else do cch <- fromIntegral <$> getWord8
-                     decodeLatin1 <$> getByteString cch
+                     decodeCharset (tableCharset fib) <$> getByteString cch
   skip (if version == Word8 then 2 else 1) <|> return ()
   pos <- bytesRead
   when (odd pos) $ skip 1 <|> return ()

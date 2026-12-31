@@ -15,6 +15,7 @@ module Tests.Readers.Doc (tests) where
 import Control.Exception (evaluate)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as B
+import qualified Data.List as L
 import qualified Data.Text as T
 import Data.Word (Word8)
 import Test.Tasty
@@ -96,6 +97,20 @@ tests =
         "doc/word1.doc" "doc/word1.native"
     , testCompare "Word 95, autonumbered lists"
         "doc/word95-lists.doc" "doc/word95-lists.native"
+    , testCase "Word 6 for Macintosh, MacRoman text" $ do
+        -- the FIB of word95-lists.doc is at 512, with the character sets of
+        -- the text and of other strings at offset 20; the text, "Test for
+        -- tested outline numbers", is at 1280
+        input <- B.readFile "doc/word95-lists.doc"
+        let withText = L.foldl' (\bs (i, b) -> setByte i b bs) input
+              (zip [1280 ..] [0x8E, 0xD2, 0xD3, 0xD5])
+            macText = setByte 533 1 (setByte 535 1 withText)
+            firstWord inp = do
+              Pandoc _ blocks <- runIOorExplode $ readDoc defopts inp
+              return [ x | Para (Str x : _) <- take 1 blocks ]
+        firstWord macText >>= (@?= ["\233\8220\8221\8217"])
+        -- the same bytes as Windows-1252
+        firstWord withText >>= (@?= ["\381\210\211\213"])
     , testCompare "Word for DOS" "doc/dos-recipes.doc" "doc/dos-recipes.native"
     , testCompareWithOpts
         defopts{ readerExtensions = enableExtension Ext_styles

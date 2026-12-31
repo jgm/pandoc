@@ -151,7 +151,7 @@ macPiece cpStart cpEnd fc prm = Piece
   , pcFc = fc
   , pcCompressed = True
   , pcPrm = prm
-  , pcCharset = MacRoman }
+  , pcCharset = MacWord }
 
 -- | The piece table: any number of grpprls (1, a 2-byte size, the
 -- grpprl), then a PLC (2, a 2-byte size, the PLC), with 8 bytes for each
@@ -315,7 +315,7 @@ builtinStyles = IM.fromList $
 -- | Decode text, dropping control characters and surrounding space.
 decodeMac :: B.ByteString -> Text
 decodeMac =
-  T.strip . T.filter (>= ' ') . T.pack . map decodeMacRoman . B.unpack
+  T.strip . T.filter (>= ' ') . decodeCharset MacRoman
 
 -- | Font names (Word 5): a 2-byte count, then for each font an unknown
 -- 2-byte integer, the font number, and the name (with a one-byte size).
