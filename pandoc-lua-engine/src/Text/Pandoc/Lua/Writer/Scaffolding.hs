@@ -41,6 +41,8 @@ pushWriterScaffolding :: LuaE PandocError NumResults
 pushWriterScaffolding = do
   newtable
     *> pushWriterMT *> setmetatable (nth 2)
+  -- Blocks, Inlines and Pandoc capture this reference and can be called
+  -- directly, so keep it for the lifetime of the Lua state.
   writer <- toWriterTable top
   addField "Blocks"  $ pushDocumentedFunction (blocksFn writer)
   addField "Inlines" $ pushDocumentedFunction (inlinesFn writer)
@@ -55,7 +57,6 @@ pushWriterScaffolding = do
             pure (NumResults 1))
     <#> parameter peekPandoc "Pandoc" "doc" ""
     =?> "rendered doc"
-  freeWriter writer
   return 1
  where
   blocksFn w = lambda
@@ -118,7 +119,7 @@ getfield' idx name = do
     TypeNil -> pop 1 *> getfield aidx name
     ty      -> pure ty
 
--- | A writer table is just an absolute stack index.
+-- | Reference to a writer table in the Lua registry.
 newtype WriterTable = WriterTable Reference
 
 toWriterTable :: LuaError e => StackIndex -> LuaE e WriterTable
@@ -134,9 +135,6 @@ pushWriterTable (WriterTable wref) = void $ getref registryindex wref
 
 writerOptionsField :: Name
 writerOptionsField = "Pandoc Writer WriterOptions"
-
-freeWriter :: WriterTable -> LuaE e ()
-freeWriter (WriterTable wref) = unref registryindex wref
 
 pushOpts :: LuaE PandocError ()
 pushOpts = void $ getfield' registryindex writerOptionsField
