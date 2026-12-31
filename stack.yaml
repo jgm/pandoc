@@ -22,7 +22,7 @@ extra-deps:
 - hslua-typing-0.2.0
 - skylighting-0.16.2
 - git: https://github.com/jgm/skylighting.git
-  commit: a8210518883707c9adc89c8d8cdab1708ee013ff
+  commit: 781292b6e10c15d4e3eba1a75bdc40daab660ed8
   subdirs: [skylighting-core]
 - skylighting-format-blaze-html-0.1.3
 - typst-symbols-0.3
@@ -36,9 +36,9 @@ extra-deps:
 - git: https://github.com/jgm/typst-hs.git
   commit: 1a707c672e240d086e88ea5e6870eb04ce48a72d
 - git: https://github.com/jgm/citeproc.git
-  commit: 32ef32e9339e66939750d8dc1ef12cdde979f3f8
+  commit: 1b08a3d9d5c22d3d6cbe44c5f9a77810924cce73
 - git: https://github.com/jgm/texmath.git
-  commit: 688e3486eb0533eef82727a1b3c5ba1db93117f1
+  commit: d04f291dda1edfbc32a96c7052265e76530d5a03
 - doctemplates-0.12
 - doclayout-0.6.1
 - git: https://github.com/jgm/commonmark-hs.git

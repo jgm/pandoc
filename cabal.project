@@ -108,7 +108,7 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/jgm/texmath.git
-  tag: 688e3486eb0533eef82727a1b3c5ba1db93117f1
+  tag: d04f291dda1edfbc32a96c7052265e76530d5a03
 
 source-repository-package
   type: git
@@ -130,11 +130,11 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/jgm/skylighting.git
-  tag: a8210518883707c9adc89c8d8cdab1708ee013ff
+  tag: 781292b6e10c15d4e3eba1a75bdc40daab660ed8
   subdir: skylighting-core
 
 source-repository-package
   type: git
   location: https://github.com/jgm/citeproc.git
-  tag: 32ef32e9339e66939750d8dc1ef12cdde979f3f8
+  tag: 1b08a3d9d5c22d3d6cbe44c5f9a77810924cce73
 
