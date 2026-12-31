@@ -2507,7 +2507,7 @@ presentationToRelsEntry pres = do
 elemToEntry :: PandocMonad m => FilePath -> Element -> P m Entry
 elemToEntry fp element = do
   epochtime <- floor . utcTimeToPOSIXSeconds <$> asks envUTCTime
-  return $ toEntry fp epochtime $ renderXml element
+  return $! toEntry fp epochtime $ renderXml element
 
 slideToEntry :: PandocMonad m => Slide -> P m Entry
 slideToEntry slide = do
