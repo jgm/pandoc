@@ -112,7 +112,7 @@ highlightingStyles =
    ("haddock", haddock)]
 
 languages :: SyntaxMap -> [T.Text]
-languages syntaxmap = [T.toLower (sName s) | s <- M.elems (smSyntaxes syntaxmap)]
+languages = M.keys . smNameIndex
 
 languagesByExtension :: SyntaxMap -> T.Text -> [T.Text]
 languagesByExtension syntaxmap ext =
