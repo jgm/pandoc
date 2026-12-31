@@ -37,6 +37,7 @@ import Text.Pandoc.Writers.OOXML
 import Text.Pandoc.XML.Tree as XML
 import qualified Data.ByteString as B
 import qualified Data.Map as M
+import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
 import qualified Data.Text as T
 
@@ -120,8 +121,8 @@ data WriterState = WriterState{
        , stSectionIds     :: Set.Set Text
        , stExternalLinks  :: M.Map Text Text
        , stImages         :: M.Map FilePath (String, String, Maybe MimeType, B.ByteString)
-       , stLists          :: [ListMarker]
-       , stExampleId      :: Maybe Int
+       , stLists          :: !(Seq.Seq ListMarker)
+       , stExampleId      :: !(Maybe Int)
        , stInsId          :: Int
        , stDelId          :: Int
        , stStyleMaps      :: StyleMaps
@@ -150,7 +151,7 @@ defaultWriterState = WriterState{
       , stSectionIds     = Set.empty
       , stExternalLinks  = M.empty
       , stImages         = M.empty
-      , stLists          = [NoMarker]
+      , stLists          = Seq.singleton NoMarker
       , stExampleId      = Nothing
       , stInsId          = 1
       , stDelId          = 1
