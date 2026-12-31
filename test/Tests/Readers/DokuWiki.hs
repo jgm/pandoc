@@ -73,6 +73,33 @@ tests = [ testGroup "math groups and comments"
                 escapedClosing = "{\\} hi " <> open <> "x" <> close <> " bye}"
                 commented = "x% " <> close <> " { } \\%\ny"
           ]
+        , let reader :: [Extension] -> Text -> Pandoc
+              reader exts = purely $ readDokuWiki def
+                { readerExtensions = extensionsFromList exts }
+              emoji name = spanWith ("", ["emoji"], [("data-emoji", name)])
+              smile = emoji "slightly_smiling_face" "🙂"
+              laugh = emoji "joy" "😂"
+          in testGroup "text conversions"
+          [ test (reader [Ext_smart]) "arrows and guillemets" $
+              "a<->b -> <- <=> => <= <<x>>" =?>
+              para "a↔b → ← ⇔ ⇒ ⇐ «x»"
+          , test (reader [Ext_smart]) "symbols and punctuation" $
+              "(c) (tm) (r) -- --- ... :-)" =?>
+              para "© ™ ® – — … :-)"
+          , test (reader [Ext_emoji]) "smileys at word boundaries" $
+              ":-) (LOL)! -> :-)" =?>
+              para (smile <> " (" <> laugh <> ")! -> " <> smile)
+          , test (reader [Ext_emoji]) "not inside words" $
+              "a:-) :-)b _LOL LOL_ LOLcat" =?>
+              para "a:-) :-)b _LOL LOL_ LOLcat"
+          , test (reader [Ext_emoji]) "adjacent smileys" $
+              "LOL:-)" =?> para (laugh <> ":-)")
+          , test (reader [Ext_smart, Ext_emoji]) "literal regions" $
+              "%%:-) ->%% <nowiki>LOL (c)</nowiki> :-) ->" =?>
+              para (":-) -> LOL (c) " <> smile <> " →")
+          , test (reader []) "disabled" $
+              ":-) -> (c) LOL" =?> para ":-) -> (c) LOL"
+          ]
         , testGroup "inlines"
           [ "Bold" =:
             "**bold**" =?>
