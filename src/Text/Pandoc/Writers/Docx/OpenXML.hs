@@ -34,6 +34,7 @@ import qualified Data.Map as M
 import Data.Maybe (fromMaybe, maybeToList, isJust, listToMaybe)
 import Control.Monad.State ( gets, modify, MonadTrans(lift) )
 import Control.Monad.Reader ( asks, MonadReader(local) )
+import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import Data.Text (Text)
@@ -188,7 +189,7 @@ baseListId :: Int
 baseListId = 1000
 
 getNumId :: (PandocMonad m) => WS m Int
-getNumId = gets (((baseListId - 1) +) . length . stLists)
+getNumId = gets (((baseListId - 1) +) . Seq.length . stLists)
 
 makeTOC :: (PandocMonad m) => WriterOptions -> WS m [Element]
 makeTOC opts = do
@@ -314,10 +315,13 @@ writeOpenXML opts (Pandoc meta blocks) = do
              (fmap (hcat . map (literal . showContent)) . inlinesToOpenXML opts)
              (docAuthors meta)
 
-  doc' <- setFirstPara >> blocksToOpenXML opts blocks
+  -- render each block as it is finished, so that its XML tree need not
+  -- be kept
+  let renderContents = foldr (\c ts -> ((:) $! showContent c) $! ts) []
+  body <- vcat . map literal . concat <$>
+            (setFirstPara >> blocksWith renderContents opts blocks)
   unclosedComments <- M.keys . M.filter not <$> gets stCommentClosed
   mapM_ (report . UnclosedComment) unclosedComments
-  let body = vcat $ map (literal . showContent) doc'
   notes' <- gets (reverse . stFootnotes)
   comments <- gets (reverse . stComments)
   let toComment (kvs, ils) = do
@@ -381,10 +385,18 @@ writeOpenXML opts (Pandoc meta blocks) = do
 
 -- | Convert a list of Pandoc blocks to OpenXML.
 blocksToOpenXML :: (PandocMonad m) => WriterOptions -> [Block] -> WS m [Content]
-blocksToOpenXML opts bs = do
+blocksToOpenXML opts = fmap concat . blocksWith id opts
+
+-- | Convert blocks to OpenXML, applying a function to the contents of
+-- each as soon as it is finished.
+blocksWith :: PandocMonad m
+           => ([Content] -> a) -> WriterOptions -> [Block] -> WS m [a]
+blocksWith f opts bs = do
   oldFirstPara <- gets stFirstPara
   modify $ \st -> st{ stFirstPara = True }
-  result <- concat <$> mapM (blockToOpenXML opts)
+  result <- mapM (\b -> do
+                    cs <- blockToOpenXML opts b
+                    return $! f cs)
             (separateTables (filter (not . isForeignRawBlock) bs))
   modify $ \st -> st{ stFirstPara = oldFirstPara }
   pure result
@@ -731,13 +743,13 @@ addList :: (PandocMonad m) => ListMarker -> WS m ()
 addList marker = do
   lists <- gets stLists
   lastExampleId <- gets stExampleId
-  modify $ \st -> st{ stLists = lists ++ case marker of
+  modify $ \st -> st{ stLists = case marker of
                                          -- Use only first occurrence of Example for list declaration to avoid overhead
-                                         NumberMarker Example _ _ | isJust lastExampleId -> []
-                                         _ -> [marker]
+                                         NumberMarker Example _ _ | isJust lastExampleId -> lists
+                                         _ -> lists Seq.|> marker
                     , stExampleId = case marker of
                                          -- Reuse the same identifier for all other occurrences of Example
-                                         NumberMarker Example _ _ -> lastExampleId <|> Just (baseListId + length lists)
+                                         NumberMarker Example _ _ -> lastExampleId <|> Just (baseListId + Seq.length lists)
                                          _ -> lastExampleId
                   }
 
@@ -1121,8 +1133,10 @@ inlineToOpenXML' opts (Note bs) = do
                                 , envInNote = True })
               (withParaPropM (pStyleM "Footnote Text") $
                blocksToOpenXML opts $ insertNoteRef bs)
-  let newnote = mknode "w:footnote" [("w:id", notenum)] contents
-  modify $ \s -> s{ stFootnotes = newnote : notes }
+  let rendered = T.concat $ map showContent contents
+  let newnote = rendered `seq` mknode "w:footnote" [("w:id", notenum)]
+                                 [Text (CData CDataRaw rendered Nothing)]
+  newnote `seq` modify (\s -> s{ stFootnotes = newnote : notes })
   return [ Elem $ mknode "w:r" []
            [ mknode "w:rPr" [] footnoteStyle
            , mknode "w:footnoteReference" [("w:id", notenum)] () ] ]

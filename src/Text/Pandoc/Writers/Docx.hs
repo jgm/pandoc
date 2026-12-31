@@ -35,6 +35,7 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy as BL
 import Data.Containers.ListUtils (nubOrd)
 import Data.Char (isSpace)
+import Data.Foldable (toList)
 import Data.List (isPrefixOf, isSuffixOf)
 import Data.String (fromString)
 import qualified Data.Map as M
@@ -149,7 +150,7 @@ writeDocx opts doc = do
   let footnoteRelEntry = mkFootnoteRelsEntry epochtime (stExternalLinks st)
   let commentsEntry = mkCommentsEntry epochtime comments
   let styleEntry = mkStylesEntry epochtime styledoc styleMaps st opts
-  numEntry <- mkNumberingEntry refArchive distArchive epochtime (stLists st)
+  numEntry <- mkNumberingEntry refArchive distArchive epochtime (toList (stLists st))
   let docPropsEntry = mkCorePropsEntry epochtime utctime meta
   let customPropsEntry = mkCustomPropsEntry epochtime meta
   let relsEntry = mkPackageRelsEntry epochtime
