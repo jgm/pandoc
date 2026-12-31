@@ -657,8 +657,11 @@ doOpt (k,v) = (<?> Key (K.fromText k)) $ do
                                             }))
     "number-sections" ->
       parseJSON v >>= \x -> return (\o -> o{ optNumberSections = x })
-    "number-offset" ->
-      parseJSON v >>= \x -> return (\o -> o{ optNumberOffset = x })
+    "number-offset" -> do
+      offsets <- case v of
+                   Number _ -> (:[]) <$> parseJSON v
+                   _        -> parseJSON v
+      return (\o -> o{ optNumberOffset = offsets })
     "section-divs" ->
       parseJSON v >>= \x -> return (\o -> o{ optSectionDivs = x })
     "incremental" ->
