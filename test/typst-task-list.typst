@@ -1,0 +1,41 @@
+#enum(
+  numbering: n => if n == 1 [☐] else [☒],
+  full: false,
+  tight: true,
+  enum.item(1)[
+  open item
+  ],
+  enum.item(2)[
+  done item
+  ],
+)
+
+- ☐ mixed task
+- plain item
+
+#enum(
+  numbering: n => if n == 1 [☐] else [☒],
+  full: false,
+  tight: false,
+  enum.item(1)[
+  first paragraph
+
+  second paragraph
+  ],
+  enum.item(2)[
+  third item
+  ],
+)
+
+#enum(
+  numbering: n => if n == 1 [☐] else [☒],
+  full: false,
+  tight: true,
+  enum.item(1)[
+  parent
+  - nested item
+  ],
+  enum.item(2)[
+  other task
+  ],
+)
