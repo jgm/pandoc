@@ -1,8 +1,9 @@
 $-- User font settings (must come after default font and Beamer theme)
+\ifPDFTeX
 $if(fontfamily)$
-\usepackage[$for(fontfamilyoptions)$$fontfamilyoptions$$sep$,$endfor$]{$fontfamily$}
+  \usepackage[$for(fontfamilyoptions)$$fontfamilyoptions$$sep$,$endfor$]{$fontfamily$}
 $endif$
-\ifPDFTeX\else
+\else
   % xetex/luatex font selection
 $if(mainfont)$
 $if(mainfontfallback)$
