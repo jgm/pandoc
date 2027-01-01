@@ -270,7 +270,8 @@ getReference attr label target = do
 inlineListToMarkdown :: PandocMonad m => WriterOptions -> [Inline] -> MD m (Doc Text)
 inlineListToMarkdown opts ils = do
     inlist <- asks envInList
-    avoidBadWraps inlist <$> go ils
+    variant <- asks envVariant
+    avoidBadWraps variant inlist <$> go ils
   where go [] = return empty
         go (x@Math{}:y@(Str t):zs)
           | T.all isDigit (T.take 1 t) -- starts with digit -- see #7058
@@ -321,10 +322,14 @@ inlineListToMarkdown opts ils = do
         isLinkOrSpan _ = False
 
 -- Remove breaking spaces that might cause bad wraps.
-avoidBadWraps :: Bool -> Doc Text -> Doc Text
-avoidBadWraps inListItem = go . toList
+avoidBadWraps :: MarkdownVariant -> Bool -> Doc Text -> Doc Text
+avoidBadWraps variant inListItem = go . toList
  where
   go [] = mempty
+  -- A break after leading dashes could create a thematic break.
+  go (Text len t : BreakingSpace : xs)
+    | variant /= PlainText, T.length t >= 3, T.all (== '-') t
+    = Text (len + 1) (t <> " ") <> go xs
   go (BreakingSpace : Text len t : xs)
       | case xs of
           BreakingSpace:_ -> True
@@ -334,6 +339,8 @@ avoidBadWraps inListItem = go . toList
         Just (c,t')
           | c == '>'
              || ((c == '-' || c == '*' || c == '+') && T.null t')
+             || (variant /= PlainText && (c == '=' || c == '-')
+                                      && T.all (== c) t')
              || (inListItem && isOrderedListMarker t)
              || (t == "1." || t == "1)")
             -> Text (len + 1) (" " <> t) <> go xs
