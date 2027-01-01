@@ -928,7 +928,24 @@ doMacros' n inp =
                  -- first boolean param is true if we're tokenizing
                  -- an argument (in which case we don't want to
                  -- expand #1 etc.)
-                 let result = foldr (addTok False args spos) rest newtoks'
+                 -- A macro that expands to nothing must not turn
+                 -- a source newline after it into a blank-line
+                 -- separator.  Preserve an ordinary newline as
+                 -- horizontal space, but leave a real blank line.
+                 let rest' =
+                       if null newtoks
+                          then case rest of
+                            Tok p Newline _ : restAfter
+                              | not (isBlankLineAhead restAfter) ->
+                                  Tok p Spaces " " : restAfter
+                            _ -> rest
+                          else rest
+                       where
+                         isBlankLineAhead xs =
+                           case dropWhile (tokTypeIn [Spaces, Comment]) xs of
+                             Tok _ Newline _ : _ -> True
+                             _ -> False
+                 let result = foldr (addTok False args spos) rest' newtoks'
                  case expansionPoint of
                    ExpandWhenUsed    -> doMacros' (n' + 1) result
                    ExpandWhenDefined -> return result
