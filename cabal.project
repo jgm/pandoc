@@ -130,7 +130,13 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/jgm/skylighting.git
-  tag: 2c0692f1c13f726e3419ab349ba52692ffa5fa2e
+  tag: 493bcc01e2693cc8f962522326af315ba5ab8ca5
+  subdir: skylighting-core
+
+source-repository-package
+  type: git
+  location: https://github.com/jgm/skylighting.git
+  tag: 493bcc01e2693cc8f962522326af315ba5ab8ca5
   subdir: skylighting-format-latex
 
 source-repository-package
