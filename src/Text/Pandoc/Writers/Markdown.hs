@@ -681,8 +681,12 @@ blockToMarkdown' opts t@(Table attr blkCapt specs thead tbody tfoot) = do
                      x | x > 0 -> widths ++ replicate x 0.0
                        | otherwise -> widths
   let mkTable f = do
-       rawHeaders <- padRow <$> mapM (blockListToMarkdown opts) headers
-       rawRows <- mapM (fmap padRow . mapM (blockListToMarkdown opts)) rows
+       variant <- asks envVariant
+       let esc = if variant == Commonmark
+                    then fmap escapePipes
+                    else id
+       rawHeaders <- padRow <$> mapM (esc . blockListToMarkdown opts) headers
+       rawRows <- mapM (fmap padRow . mapM (esc . blockListToMarkdown opts)) rows
        f (all null headers) aligns' widths' rawHeaders rawRows
   case True of
      _ | isSimple &&
@@ -988,3 +992,25 @@ getLangFromClasses opts cs =
       case [x | x <- cs, isJust (lookupSyntax x (writerSyntaxMap opts))] of
         (x:_) -> Just x
         [] -> Nothing
+
+-- | Insert a backslash before every pipe character (@|@) in the
+-- text content of a Doc.  Prefixes and 'AfterBreak' text are
+-- structural and are left alone.
+escapePipes :: Doc Text -> Doc Text
+escapePipes doc =
+  case doc of
+    Text _ t -> let t' = esc t in Text (realLength t') t'
+    CookedText _ t -> let t' = fmap esc t in CookedText (realLength t') t'
+    Block w ls -> Block w (map (fmap esc) ls)
+    VFill w t -> VFill w (esc t)
+    Prefixed p d -> Prefixed p (escapePipes d)
+    BeforeNonBlank d -> BeforeNonBlank (escapePipes d)
+    Flush d -> Flush (escapePipes d)
+    Concat a b -> Concat (escapePipes a) (escapePipes b)
+    Styled s d -> Styled s (escapePipes d)
+    Linked l d -> Linked l (escapePipes d)
+    _ -> doc
+ where
+  esc t
+    | T.any (== '|') t = T.replace "|" "\\|" t
+    | otherwise = t
