@@ -398,20 +398,24 @@ blockToRST (DefinitionList items) = do
 
 blockToRST (Figure (ident, classes, _kvs)
              (Caption _ longCapt) body) = do
-  let figure attr txt (src, tit) = do
-        description <- inlineListToRST txt
+  let figure attr@(_, cls, kvs) txt (src, tit) = do
         capt <- blockListToRST longCapt
-        dims <- imageDimsToRST attr
+        -- a directive can have only one :name:, so don't add the image's
+        dims <- imageDimsToRST $ if T.null ident
+                                    then attr
+                                    else ("", cls, kvs)
         let fig = "figure::" <+> literal src
-            alt = if null txt
-                     then if T.null tit
-                              then empty
-                              else ":alt:" <+> literal tit
-                     else ":alt:" <+> description
+            -- docutils takes :alt: literally, so it can't contain markup.
+            -- No option may wrap: a continuation line that isn't indented
+            -- further makes the whole directive invalid.
+            altText = T.unwords $ T.lines $
+                         if null txt then tit else stringifyInlines txt
+            alt = if T.null altText
+                     then empty
+                     else ":alt: " <> literal altText
             name = if T.null ident
                       then empty
-                      else "name:" <+> literal ident
-            (_,cls,_) = attr
+                      else ":name: " <> literal ident
             align = case cls of
                       []               -> empty
                       ["align-right"]  -> ":align: right"
