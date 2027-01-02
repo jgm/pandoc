@@ -595,6 +595,71 @@ tests = [ testGroup "math groups"
               bulletList [ plain "a"
                          , plain "b"
                          , plain "c" <> bulletList [plain "d"] ]
+          , "non-one ordered sublist after a blank line" =:
+              "- Parent\n\n  3. third\n" =?>
+              bulletList [para "Parent" <>
+                orderedListWith (3, Decimal, Period) [plain "third"]]
+          , "alphabetic sublist after a blank line" =:
+              "- Parent\n\n  c. third\n" =?>
+              bulletList [para "Parent" <>
+                orderedListWith (3, LowerAlpha, Period) [plain "third"]]
+          , "roman sublist after a blank line" =:
+              "- Parent\n\n  iii. third\n" =?>
+              bulletList [para "Parent" <>
+                orderedListWith (3, LowerRoman, Period) [plain "third"]]
+          , "non-one ordered marker cannot interrupt a paragraph" =:
+              "- Parent\n  3. third\n" =?>
+              bulletList [plain ("Parent" <> softbreak <> "3. third")]
+          , "bare marker cannot interrupt a paragraph (#11735)" =:
+              "- Value ends with\n  2.\n" =?>
+              bulletList [plain ("Value ends with" <> softbreak <> "2.")]
+          , "start-one sublist can interrupt a paragraph" =:
+              "- Parent\n  1. first\n" =?>
+              bulletList [plain "Parent" <>
+                orderedListWith (1, Decimal, Period) [plain "first"]]
+          , "non-one ordered list as first block" =:
+              "- 3. third\n" =?>
+              bulletList [orderedListWith (3, Decimal, Period) [plain "third"]]
+          , "non-one markers continue quoted paragraphs" =:
+              "- > Parent\n  3. third\n- > Gilda\n  (1946)\n" =?>
+              bulletList
+                [ blockQuote $ para ("Parent" <> softbreak <> "3. third")
+                , blockQuote $ para ("Gilda" <> softbreak <> "(1946)") ]
+          , "empty non-one ordered sublist after a blank line" =:
+              "- Parent\n\n  3.\n" =?>
+              bulletList [para "Parent" <>
+                orderedListWith (3, Decimal, Period) [mempty]]
+          , "non-one ordered sublist after a heading" =:
+              "- Parent\n\n  3. Heading\n  ----------\n\n  4. fourth\n" =?>
+              bulletList [para "Parent" <>
+                headerWith ("heading",[],[]) 2 "3. Heading" <>
+                orderedListWith (4, Decimal, Period) [plain "fourth"]]
+          , "non-one marker inside inline code" =:
+              "- `a\n  3. b`\n" =?>
+              bulletList [plain (code "a 3. b")]
+          , "successive example lists" =:
+              "(@first) first\n\n- Parent\n\n  (@second) second\n" =?>
+              orderedListWith (1, Example, TwoParens) [plain "first"] <>
+              bulletList [para "Parent" <>
+                orderedListWith (2, Example, TwoParens) [plain "second"]]
+          , test (purely $ readMarkdown def{readerExtensions =
+                    disableExtension Ext_fancy_lists pandocExtensions})
+              "numeric sublist after a blank line without fancy_lists" $
+              ("- Parent\n\n  3. third\n" :: Text) =?>
+              bulletList [para "Parent" <>
+                orderedListWith (3, DefaultStyle, DefaultDelim) [plain "third"]]
+          , test (purely $ readMarkdown def{readerExtensions =
+                    disableExtension Ext_startnum pandocExtensions})
+              "startnum disabled normalizes rather than rejects" $
+              ("- Parent\n\n  3. third\n" :: Text) =?>
+              bulletList [para "Parent" <>
+                orderedListWith (1, Decimal, Period) [plain "third"]]
+          , test (purely $ readMarkdown def{readerExtensions =
+                    enableExtension Ext_lists_without_preceding_blankline
+                      pandocExtensions})
+              "paragraph interruption in a list with the extension enabled" $
+              ("- Parent\n  3. third\n" :: Text) =?>
+              bulletList [plain ("Parent" <> softbreak <> "3. third")]
           ]
         , testGroup "entities"
           [ "character references" =:
