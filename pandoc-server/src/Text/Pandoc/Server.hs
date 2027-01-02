@@ -319,7 +319,10 @@ server = convertBytes
              , writerListOfFigures = optListOfFigures opts
              , writerListOfTables = optListOfTables opts
              , writerIncremental = optIncremental opts
-             , writerMathMethod = optMathMethod opts
+             , writerMathMethod =
+                 fromMaybe (case toformat of
+                              "epub2" -> PlainMath
+                              _ -> MathML) $ optMathMethod opts
              , writerNumberSections = optNumberSections opts
              , writerNumberOffset = optNumberOffset opts
              , writerSectionDivs = optSectionDivs opts
