@@ -326,9 +326,6 @@ extra-source-files:
                  test/lalune.jpg
                  test/man-reader.man
                  test/movie.jpg
-                 test/media/rId25.jpg
-                 test/media/rId26.jpg
-                 test/media/rId27.jpg
                  test/typst-reader.typ
                  test/undergradmath.typ
                  test/djot-reader.djot
