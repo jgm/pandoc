@@ -50,11 +50,22 @@ dollarsMath = do
            else return $ mathInline contents)
      <|> (guard display >> return (mathInline ""))
 
--- Int is number of embedded groupings
+-- Int is number of embedded groupings: braces, or environments in
+-- whose cells a $ starts or ends math of the cell's own (see
+-- cellMathEnvironments), so that it does not end the outer math
 pDollarsMath :: PandocMonad m => Int -> LP m [Tok]
 pDollarsMath n = do
   tk@(Tok _ toktype t) <- anyTok
   case toktype of
+       CtrlSeq name | name == "begin" || name == "end" -> do
+         textMode <- option False $ try $ lookAhead $ do
+           symbol '{'
+           envName <- untokenize <$> manyTill anyTok (symbol '}')
+           return $ envName `elem` cellMathEnvironments
+         let n' | not textMode = n
+                | name == "begin" = n + 1
+                | otherwise = max 0 (n - 1)
+         (tk :) <$> pDollarsMath n'
        Symbol | t == "$"
               , n == 0 -> return []
               | t == "\\" -> do
@@ -66,6 +77,17 @@ pDollarsMath n = do
                 then (tk :) <$> pDollarsMath (n-1)
                 else mzero
        _ -> (tk :) <$> pDollarsMath n
+
+-- | Environments in math whose cells may contain a $: those set in
+-- text mode, such as a tabular, and those whose cells TeX sets as math
+-- of their own, such as an array, where a $ in a cell switches to
+-- text.  In others, such as aligned or split, a $ is an error.
+cellMathEnvironments :: [Text]
+cellMathEnvironments =
+  [ "tabular", "tabular*", "tabularx", "tabulary", "minipage"
+  , "array", "subarray", "cases", "gathered"
+  , "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix"
+  , "smallmatrix" ]
 
 mathDisplay :: Text -> Inlines
 mathDisplay = displayMath . trimMath
