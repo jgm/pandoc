@@ -27,11 +27,11 @@ jobs:
           name: Install GHC + cabal
           command: |
             brew update
-            brew install ghc@9.10 cabal-install
+            brew install ghc@9.14 cabal-install
       - run:
           name: Put GHC on PATH
           # CircleCI's `environment:` does NOT expand $PATH, so we append at runtime.
-          command: echo 'export PATH="/opt/homebrew/opt/ghc@9.10/bin:$PATH"' >> "$BASH_ENV"
+          command: echo 'export PATH="/opt/homebrew/opt/ghc@9.14/bin:$PATH"' >> "$BASH_ENV"
       - make_cache_key
       - restore_cache:
           keys:
@@ -59,7 +59,7 @@ jobs:
 
   linux_amd64:
     docker:
-      - image: quay.io/benz0li/ghc-musl:9.10
+      - image: quay.io/benz0li/ghc-musl:9.14
     resource_class: large       # 4 vCPU / 8 GB. Bump to `xlarge` (8/16) if GHC OOMs.
     environment:
       CABALOPTS: -f-export-dynamic -fembed_data_files -fhttp -fserver -flua --enable-executable-static -j4
@@ -93,7 +93,7 @@ jobs:
 
   linux_arm64:
     docker:
-      - image: quay.io/benz0li/ghc-musl:9.10
+      - image: quay.io/benz0li/ghc-musl:9.14
     resource_class: arm.large   # 4 vCPU / 16 GB
     environment:
       CABALOPTS: -f-export-dynamic -fembed_data_files -fhttp -fserver -flua --enable-executable-static -j4

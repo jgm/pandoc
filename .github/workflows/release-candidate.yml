@@ -27,7 +27,7 @@ jobs:
     - uses: actions/checkout@v7
     - name: Install ghc
       run: |
-        ghcup install ghc --set 9.12
+        ghcup install ghc --set 9.14
         ghcup install cabal --set 3.18.2.0
 
     # Split the dependencies too, so the linker can drop their unused code.
@@ -133,7 +133,7 @@ jobs:
 
     - name: Install ghc and cabal
       run: |
-        ghcup install ghc --set 9.10
+        ghcup install ghc --set 9.14
         ghcup install cabal --set 3.18.2.0
         echo "$HOME/.ghcup/bin" >> "${GITHUB_PATH}"
 
