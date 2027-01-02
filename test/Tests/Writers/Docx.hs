@@ -3,7 +3,8 @@ module Tests.Writers.Docx (tests) where
 
 import Codec.Archive.Zip (Archive, findEntryByPath, fromEntry, toArchive)
 import qualified Data.ByteString.Lazy as BL
-import Data.List (isInfixOf, isPrefixOf)
+import Data.List (isInfixOf, isPrefixOf, nub, sort)
+import Data.Maybe (maybeToList)
 import qualified Text.Pandoc.MetaFields as MF
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -12,8 +13,8 @@ import Test.Tasty
 import Test.Tasty.HUnit
 import Tests.Writers.OOXML
 import Text.Pandoc
-import Text.XML.Light ( Element, QName(QName), findAttr, findElements
-                      , parseXMLDoc )
+import Text.XML.Light ( Element, QName(QName), elChildren, findAttr
+                      , findElements, parseXMLDoc )
 
 wmlName :: String -> QName
 wmlName n = QName n
@@ -29,6 +30,26 @@ entryXml :: String -> Archive -> IO Element
 entryXml path archive =
   maybe (assertFailure $ "Invalid " ++ path) return . parseXMLDoc
     =<< entryBytes path archive
+
+-- Resolve each r:embed through the relationships of its own document part.
+embeddedImages :: Archive -> String -> IO [BL.ByteString]
+embeddedImages archive part = do
+  doc <- entryXml ("word/" ++ part) archive
+  rels <- entryXml ("word/_rels/" ++ part ++ ".rels") archive
+  let ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+      embed = QName "embed" (Just ns) (Just "r")
+      embeds el = maybeToList (findAttr embed el) ++
+                  concatMap embeds (elChildren el)
+      ids = embeds doc
+      attr name = findAttr (QName name Nothing Nothing)
+      images = [(i, target) | rel <- elChildren rels
+                            , attr "Type" rel == Just (ns ++ "/image")
+                            , Just i <- [attr "Id" rel]
+                            , Just target <- [attr "Target" rel]]
+  sort (map fst images) @?= sort (nub ids)
+  mapM (\i -> case lookup i images of
+               Nothing -> assertFailure $ "Missing image " ++ i
+               Just path -> entryBytes ("word/" ++ path) archive) ids
 
 documentXml :: WriterOptions -> Pandoc -> IO Element
 documentXml opts doc =
@@ -173,6 +194,35 @@ tests = [ testGroup "inlines"
             def
             "docx/link_in_notes.native"
             "docx/golden/link_in_notes.docx"
+          , testCase "images in the document and footnotes (#10228)" $ do
+              let image src = Image nullAttr [] (src, "")
+                  shared = image "lalune.jpg"
+                  inNote = image "media/rId26.jpg"
+                  doc = Pandoc mempty
+                    [ Para [image "movie.jpg", shared,
+                            Note [Para [shared, inNote]]]
+                    , Para [Note [Para [inNote, image "square.svg"]]]
+                    , Para [image "square.svg"]
+                    ]
+              movie <- BL.readFile "movie.jpg"
+              moon <- BL.readFile "lalune.jpg"
+              photo <- BL.readFile "media/rId26.jpg"
+              svg <- BL.readFile "square.svg"
+              fallback <- BL.readFile "square.png"
+              archive <- fmap toArchive $ runIOorExplode $ do
+                insertMedia "square.svg.png" (Just "image/png") fallback
+                writeDocx def doc
+              body <- embeddedImages archive "document.xml"
+              notes <- embeddedImages archive "footnotes.xml"
+              body @?= [movie, moon, fallback, svg]
+              notes @?= [moon, photo, photo, fallback, svg]
+          , testCase "footnote SVG without a PNG fallback (#10228)" $ do
+              let img = Image nullAttr [] ("square.svg", "")
+              archive <- fmap toArchive $ runIOorExplode $
+                writeDocx def $ Pandoc mempty [Para [Note [Para [img]]]]
+              svg <- BL.readFile "square.svg"
+              notes <- embeddedImages archive "footnotes.xml"
+              notes @?= [svg]
           , docxTest
             "blockquotes"
             def
@@ -300,7 +350,24 @@ tests = [ testGroup "inlines"
                 (sectPrCount == 3)
           ]
         , testGroup "reference docx"
-          [ testCase "no media directory override in content types" $ do
+          [ testCase "do not overwrite a reference footnote image (#10228)" $ do
+              let doc src = Pandoc mempty
+                    [Para [Note [Para [Image nullAttr [] (src, "")]]]]
+              archive <- fmap toArchive $ runIOorExplode $ do
+                ref <- writeDocx def $ doc "movie.jpg"
+                insertMedia "ref.docx" Nothing ref
+                writeDocx def{writerReferenceDoc = Just "ref.docx"} $
+                  doc "lalune.jpg"
+              types <- entryXml "[Content_Types].xml" archive
+              let partName = QName "PartName" Nothing Nothing
+                  paths = [p | el <- elChildren types
+                             , Just p <- [findAttr partName el]
+                             , "/word/media/" `isPrefixOf` p]
+              length (nub paths) @?= 2
+              moon <- BL.readFile "lalune.jpg"
+              notes <- embeddedImages archive "footnotes.xml"
+              notes @?= [moon]
+          , testCase "no media directory override in content types" $ do
               let opts = def{writerReferenceDoc=Just "docx/inline_images.docx"}
               txt <- T.readFile "docx/inline_formatting.native"
               bs <- runIOorExplode $ do

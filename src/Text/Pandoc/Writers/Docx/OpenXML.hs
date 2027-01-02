@@ -1163,9 +1163,32 @@ inlineToOpenXML' opts (Image attr@(imgident, _, _) alt (src, title)) = do
   pageWidth <- asks envPrintWidth
   -- in a cell with fixed width, don't exceed the cell width
   maxWidth <- asks (fromMaybe pageWidth . envCellWidth)
-  imgs <- gets stImages
+  inNote <- asks envInNote
   let
-    stImage = M.lookup (T.unpack src) imgs
+    srcPath = T.unpack src
+    -- A reference footnote's media path may not be in document.xml.rels.
+    newImageId ext = do
+      i <- ("rId" <>) <$> getUniqueId
+      paths <- asks envMediaPaths
+      if Set.member ("word/media/" <> T.unpack (i <> ext)) paths
+         then newImageId ext
+         else return i
+    registerImage key img = modify $ \st ->
+      if inNote
+         then st{ stFootnoteImages = M.insert key img (stFootnoteImages st) }
+         else st{ stImages = M.insert key img (stImages st) }
+    -- Reuse the media file even if the other part used it first.
+    cachedImage key = do
+      let (here, there) = if inNote
+                            then (stFootnoteImages, stImages)
+                            else (stImages, stFootnoteImages)
+      cached <- gets (M.lookup key . here)
+      case cached of
+        Just _  -> return cached
+        Nothing -> do
+          other <- gets (M.lookup key . there)
+          mapM_ (registerImage key) other
+          return other
     generateImgElt (ident, _fp, mt, img) = do
       docprid <- getUniqueId
       nvpicprid <- getUniqueId
@@ -1174,18 +1197,19 @@ inlineToOpenXML' opts (Image attr@(imgident, _, _) alt (src, title)) = do
           Just "image/svg+xml" -> do
             -- get fallback png
             mediabag <- getMediaBag
+            let fallback = srcPath <> ".png"
             mbFallback <-
-              case lookupMedia (T.unpack (src <> ".png")) mediabag of
+              case lookupMedia fallback mediabag of
                 Just item -> do
-                  id' <- T.unpack . ("rId" <>) <$> getUniqueId
-                  let fp' = "media/" <> id' <> ".png"
-                  let imgdata = (id',
-                                 fp',
-                                 Just (mediaMimeType item),
-                                 BL.toStrict $ mediaContents item)
-                  modify $ \st -> st { stImages =
-                            M.insert fp' imgdata $ stImages st }
-                  return $ Just id'
+                  cached <- cachedImage fallback
+                  case cached of
+                    Just (i, _, _, _) -> return $ Just i
+                    Nothing -> do
+                      i <- T.unpack <$> newImageId ".png"
+                      registerImage fallback
+                        (i, "media/" <> i <> ".png", Just (mediaMimeType item),
+                         BL.toStrict $ mediaContents item)
+                      return $ Just i
                 Nothing -> return Nothing
             let extLst = mknode "a:extLst" []
                             [ mknode "a:ext"
@@ -1274,11 +1298,11 @@ inlineToOpenXML' opts (Image attr@(imgident, _, _) alt (src, title)) = do
               ]
       return [Elem imgElt]
 
+  stImage <- cachedImage srcPath
   wrapBookmark imgident =<< case stImage of
     Just imgData -> generateImgElt imgData
     Nothing -> ( do --try
       (img, mt) <- P.fetchItem src
-      ident <- ("rId" <>) <$> getUniqueId
 
       let
         imgext = case mt >>= extensionFromMimeType of
@@ -1295,6 +1319,8 @@ inlineToOpenXML' opts (Image attr@(imgident, _, _) alt (src, title)) = do
             Just Webp -> ".webp"
             Just Avif -> ".avif"
             Nothing   -> ""
+      ident <- newImageId imgext
+      let
         imgpath = "media/" <> ident <> imgext
         mbMimeType = mt <|> getMimeType (T.unpack imgpath)
 
@@ -1305,7 +1331,7 @@ inlineToOpenXML' opts (Image attr@(imgident, _, _) alt (src, title)) = do
            inlinesToOpenXML opts alt -- return alt to avoid corrupted docx
          else do
            -- insert mime type to use in constructing [Content_Types].xml
-           modify $ \st -> st { stImages = M.insert (T.unpack src) imgData $ stImages st }
+           registerImage srcPath imgData
            generateImgElt imgData
       )
       `catchError` ( \e -> do
