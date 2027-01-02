@@ -87,6 +87,16 @@ writeChunkedHTML opts (Pandoc meta blocks) = do
   let Node secinfo secs = chunkedTOC chunkedDoc
   let tocTree = Node secinfo{ secTitle = docTitle meta,
                               secPath = "index.html" } secs
+  -- Content before the first section goes into a "preamble" chunk
+  -- (level 0), which has no corresponding section in the TOC tree.
+  -- We add it to the sitemap so that it isn't orphaned (#9490).
+  let preambleSecs = [ Node SecInfo{ secTitle = chunkHeading ch
+                                   , secNumber = Nothing
+                                   , secId = chunkId ch
+                                   , secPath = T.pack (chunkPath ch)
+                                   , secLevel = 1 } []
+                     | ch <- chunks, chunkLevel ch == 0 ]
+  let sitemapTree = Node (rootLabel tocTree) (preambleSecs ++ secs)
   let tree = buildTOC opts tocTree
   renderedTOC <- writeHtml5String opts{ writerTemplate = Nothing }
                     (Pandoc nullMeta [tree])
@@ -103,7 +113,7 @@ writeChunkedHTML opts (Pandoc meta blocks) = do
                       $ writerVariables opts }
   entries <- mapM (chunkToEntry opts' meta topChunk) (topChunk : chunks)
   let sitemap = toEntry "sitemap.json" epochtime
-                  (encode $ toJSON $ tocTreeToContext tocTree)
+                  (encode $ toJSON $ tocTreeToContext sitemapTree)
   let archive = foldr addEntryToArchive emptyArchive
                  (sitemap : entries ++ mediaEntries)
   return $ fromArchive archive
