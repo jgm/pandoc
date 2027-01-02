@@ -330,8 +330,11 @@ pandocToLaTeX options (Pandoc meta blocks) = do
   return $ renderWithTemplate options context' main
 
 inlinesToPlain :: PandocMonad m => [Inline] -> LW m Text
-inlinesToPlain ils = T.foldl' go mempty . T.strip <$>
+inlinesToPlain ils = escapePlain . T.strip <$>
   writePlain def{ writerWrapText = WrapNone } (Pandoc nullMeta [Plain ils])
+
+escapePlain :: Text -> Text
+escapePlain = T.foldl' go mempty
  where
    go t c
      | c `elem` ("{}#%&$_" :: [Char]) = t <> T.singleton '\\' <> T.singleton c
@@ -831,7 +834,7 @@ sectionHeader classes ident level lst = do
   optional <- if unnumbered || lstNoNotes == lst || null lstNoNotes
                  then return empty
                  else
-                   brackets <$> inlineListToLaTeX lstNoNotes
+                   brackets <$> shortTitle lstNoNotes
   let contents = if render Nothing txt == plain
                     then braces txt
                     else braces (text "\\texorpdfstring"
@@ -872,8 +875,7 @@ sectionHeader classes ident level lst = do
   let title = star <> optional <> contents
   tocEntry <- if unnumbered && not unlisted
                  then do
-                   txtNoLinksNoNotes <- inlineListToLaTeX
-                                          (removeLinks lstNoNotes)
+                   txtNoLinksNoNotes <- shortTitle (removeLinks lstNoNotes)
                    pure $ "\\addcontentsline{toc}" <>
                             braces (text sectionType) <>
                             braces txtNoLinksNoNotes
@@ -883,6 +885,35 @@ sectionHeader classes ident level lst = do
               else prefix
                    $$ text ('\\':sectionType) <> title <> lab
                    $$ tocEntry
+
+-- | LaTeX for the short title or the contents entry of a heading. These are
+-- also used for the PDF bookmark, where formulas, links and commands like
+-- \st can fail, so the bookmark gets a version without them if needed.
+-- The braces of \texorpdfstring also protect a ']' in the short title,
+-- e.g. in \hyperref[target]{text}.
+shortTitle :: PandocMonad m => [Inline] -> LW m (Doc Text)
+shortTitle ils = do
+  txt <- inlineListToLaTeX ils
+  bookmark <- walkM forBookmark ils >>= inlineListToLaTeX
+  let rendered = render Nothing txt
+  return $ if rendered == render Nothing bookmark &&
+              not (T.any (== ']') rendered)
+              then txt
+              else "\\texorpdfstring" <> braces txt <> braces bookmark
+ where
+  forBookmark x = case x of
+    Strikeout xs -> return $ Span nullAttr xs
+    Underline xs -> return $ Span nullAttr xs
+    Span _ xs    -> return $ Span nullAttr xs
+    Link _ xs _  -> return $ Span nullAttr xs
+    Math _ t     -- already has its own text for the bookmark
+      | "\\texorpdfstring" `T.isInfixOf` t -> return x
+    Math{}       -> do -- in a group, as in \quad$F$ it follows a command
+      plain <- writePlain def{ writerWrapText = WrapNone }
+                 (Pandoc nullMeta [Plain [x]])
+      let plain' = T.dropWhileEnd (== '\n') plain -- but keep other spaces
+      return $ Span nullAttr [RawInline "latex" (escapePlain plain')]
+    _            -> return x
 
 -- | Convert list of inline elements to LaTeX.
 inlineListToLaTeX :: PandocMonad m
