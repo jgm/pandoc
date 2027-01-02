@@ -22,8 +22,8 @@ extra-deps:
 - hslua-typing-0.2.0
 - skylighting-0.16.2
 - git: https://github.com/jgm/skylighting.git
-  commit: 781292b6e10c15d4e3eba1a75bdc40daab660ed8
-  subdirs: [skylighting-core]
+  commit: 2c0692f1c13f726e3419ab349ba52692ffa5fa2e
+  subdirs: [skylighting-format-latex]
 - skylighting-format-blaze-html-0.1.3
 - typst-symbols-0.3
 - git: https://github.com/jgm/zip-archive.git
