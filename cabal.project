@@ -108,7 +108,7 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/jgm/texmath.git
-  tag: d04f291dda1edfbc32a96c7052265e76530d5a03
+  tag: 3db9662463aab70d4e4e5f5177952405e07772bc
 
 source-repository-package
   type: git
@@ -136,5 +136,5 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/jgm/citeproc.git
-  tag: 1b08a3d9d5c22d3d6cbe44c5f9a77810924cce73
+  tag: 0023e47c52de1b84eafec3c090c77b852463c09f
 

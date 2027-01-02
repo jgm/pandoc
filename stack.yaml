@@ -36,9 +36,9 @@ extra-deps:
 - git: https://github.com/jgm/typst-hs.git
   commit: 1a707c672e240d086e88ea5e6870eb04ce48a72d
 - git: https://github.com/jgm/citeproc.git
-  commit: 1b08a3d9d5c22d3d6cbe44c5f9a77810924cce73
+  commit: 0023e47c52de1b84eafec3c090c77b852463c09f
 - git: https://github.com/jgm/texmath.git
-  commit: d04f291dda1edfbc32a96c7052265e76530d5a03
+  commit: 3db9662463aab70d4e4e5f5177952405e07772bc
 - doctemplates-0.12
 - doclayout-0.6.1
 - git: https://github.com/jgm/commonmark-hs.git
